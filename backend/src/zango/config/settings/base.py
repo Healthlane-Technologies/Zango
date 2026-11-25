@@ -411,10 +411,22 @@ def setup_settings(settings, BASE_DIR):
         SECURE_PROXY_SSL_HEADER=(list, []),
         SENTRY_DSN=(str, ""),
         AWS_CLOUDFRONT_DOMAIN=(str, ""),
+        # "subscription" offers the "Claude subscription" AI provider: the Claude
+        # Code CLI on a Claude Pro/Max login (CLAUDE_CODE_OAUTH_TOKEN, from
+        # `claude setup-token`). Local testing only; ignored unless DEBUG is on.
+        AGENT_MODE_AUTH=(str, "api_key"),
+        CLAUDE_CODE_OAUTH_TOKEN=(str, ""),
+        AGENT_MODE_HOME=(str, ""),
     )
     environ.Env.read_env(os.path.join(BASE_DIR.parent, ".env"))
 
     settings.ENV = env("ENV")
+
+    settings.AGENT_MODE_AUTH = env("AGENT_MODE_AUTH").strip().lower()
+    settings.CLAUDE_CODE_OAUTH_TOKEN = env("CLAUDE_CODE_OAUTH_TOKEN")
+    settings.AGENT_MODE_HOME = env("AGENT_MODE_HOME") or str(
+        BASE_DIR / ".agent_mode" / "home"
+    )
 
     settings.SECRET_KEY = env("SECRET_KEY")
     settings.DEBUG = env("DEBUG")

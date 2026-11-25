@@ -124,7 +124,7 @@ class ProviderFetchModelsViewAPIV1(ZangoGenericPlatformAPIView):
             return get_api_response(
                 False, {"message": "provider_slug is required"}, 400
             )
-        if not isinstance(config, dict) or not config:
+        if not isinstance(config, dict):
             return get_api_response(False, {"message": "config is required"}, 400)
 
         try:
@@ -135,6 +135,9 @@ class ProviderFetchModelsViewAPIV1(ZangoGenericPlatformAPIView):
             return get_api_response(
                 False, {"message": f"Unknown provider: {provider_slug}"}, 400
             )
+        # a provider with no config fields (the subscription login) takes an empty config
+        if not config and getattr(provider_cls, "config_fields", []):
+            return get_api_response(False, {"message": "config is required"}, 400)
 
         try:
             models = provider_cls.fetch_models(config)
