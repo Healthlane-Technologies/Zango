@@ -30,7 +30,16 @@ class UserRoleAndAppObjectAssignmentMiddleware:
         authTokenModel = apps.get_model("appauth", "AppUserAuthToken")
         obj_store_model = apps.get_model("object_store", "ObjectStore")
         try:
-            _request_local.user_role = model.objects.get(id=request.session["role_id"])
+            session_role = model.objects.get(id=request.session["role_id"])
+            user = getattr(request, "user", None)
+            if (
+                user is not None
+                and getattr(user, "is_authenticated", False)
+                and hasattr(user, "roles")
+                and not user.roles.filter(id=session_role.id, is_active=True).exists()
+            ):
+                raise PermissionError("session role not assigned to user")
+            _request_local.user_role = session_role
         except Exception:
             if request.tenant.tenant_type == "app":
                 if request.headers.get("Authorization"):
