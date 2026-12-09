@@ -2566,7 +2566,7 @@ function lint(M){
     const w = `pages.${p.code}`;
     if (p.type === 'crud' && !M.ents[p.entity]) err(w, `entity "${p.entity}" not found`);
     if (p.type === 'detail' && !M.dvs[p.detail_view]) err(w, `detail_view "${p.detail_view}" not found`);
-    if (!['crud', 'detail', 'custom'].includes(p.type)) warn(w, `unknown page type "${p.type}"`);
+    if (!['crud', 'detail', 'custom', 'system_downloads'].includes(p.type)) warn(w, `unknown page type "${p.type}"`);
     if (p.roles) chkRoles(w, p.roles);
     if (p.views.length){
       const E = M.ents[p.entity];
@@ -2828,7 +2828,10 @@ function parse(text){
   try {
     const spec = jsyaml.load(text) || {};
     if (!isObj(spec)) throw new Error('Top level must be a mapping');
-    S.M = build(spec); S.parseErr = null; S.issues = lint(S.M);
+    S.M = build(spec);
+    // My Downloads is a reserved platform page, never declared in `pages`: the signed-in user's finished exports (menu item `{ page: my_downloads }`).
+    if (!S.M.pages.my_downloads) S.M.pages.my_downloads = { code: 'my_downloads', type: 'system_downloads', title: 'My Downloads', route: '/app/my-downloads', system: true, views: [] };
+    S.parseErr = null; S.issues = lint(S.M);
   } catch (e) { S.parseErr = e; }
   renderSpecStatus(); refreshPreview();
 }
@@ -2912,9 +2915,11 @@ function renderSide(){
   const M = S.M; const r = M.role[S.role] || { menu: [] }; const act = activeMenuPage();
   // roles[].menu[].count: how many rows of the page's entity this role sees (matching `where`)
   const cnt = (i, p) => { const E = i.count && p.type === 'crud' && M.ents[p.entity]; if (!E) return ''; const w = isObj(i.count) ? i.count.where : null; return `<span class="z-ni-n">${visibleRows(E).filter(r => evalCond(w, { E, row: r }) !== false).length}</span>`; };
-  const item = (i, sub, path) => { const p = M.pages[i.page]; if (!p || !canPage(p)) return ''; return `<button class="z-ni ${sub ? 'sub' : ''} ${act === p.code ? 'on' : ''}"${zp(path, i.label || p.title)} data-a="${A(() => go(p.code))}">${ic(i.icon || (p.type === 'custom' || p.type === 'dashboard' ? 'layout-dashboard' : 'list'))}<span>${esc(i.label || p.title)}</span>${cnt(i, p)}</button>`; };
+  const item = (i, sub, path) => { const p = M.pages[i.page]; if (!p || !canPage(p) || (p.type === 'system_downloads' && !downloadsOK())) return ''; return `<button class="z-ni ${sub ? 'sub' : ''} ${act === p.code ? 'on' : ''}"${zp(path, i.label || p.title)} data-a="${A(() => go(p.code))}">${ic(i.icon || (p.type === 'custom' || p.type === 'dashboard' ? 'layout-dashboard' : 'list'))}<span>${esc(i.label || p.title)}</span>${cnt(i, p)}</button>`; };
+  const hasDl = r.menu.some(it => arr(it.items || [it]).some(i => i.page === 'my_downloads'));
+  const menu = !hasDl && downloadsOK() ? [...r.menu, { page: 'my_downloads', label: 'My Downloads', icon: 'download' }] : r.menu;   // the build adds it for exporting roles even when the spec leaves it out
   const mp = `/roles/@${S.role}/menu`;
-  const nav = r.menu.map((it, n) => it.group ? `<div class="z-ng nav-group"${zp(`${mp}/${n}`, it.group)}>${esc(it.group)}</div>${arr(it.items).map((i, k) => item(i, true, `${mp}/${n}/items/${k}`)).join('')}` : item(it, false, `${mp}/${n}`)).join('');
+  const nav = menu.map((it, n) => it.group ? `<div class="z-ng nav-group"${zp(`${mp}/${n}`, it.group)}>${esc(it.group)}</div>${arr(it.items).map((i, k) => item(i, true, `${mp}/${n}/items/${k}`)).join('')}` : item(it, false, `${mp}/${n}`)).join('');
   const u = curUser();
   const top = !(isObj(M.app.shell) && M.app.shell.user === 'bottom');  // app.shell.user: the card under the brand (default) or at the bottom
   const roles = M.roles.map((r, i) => ({ ...(i ? {} : { group: 'Switch role' }), label: r.name, icon: r.name === S.role ? 'check' : 'user-round', run: () => setRole(r.name) }));
@@ -2942,9 +2947,24 @@ function renderTop(){
   } else crumbs = `<b>${esc(p ? p.title : 'Home')}</b>`;
   return `<div class="z-top"><div class="z-crumbs">${crumbs}</div><span class="sp"></span><button class="z-ib">${ic('search')}</button><button class="z-ib">${ic('bell')}</button></div>`;
 }
+/* Entities a role can export. Only roles that can export see My Downloads (`no_downloads: true` on the role opts out). */
+const exportEnts = role => S.M.entList.filter(E => E.acc && can(E, 'export', role));
+const downloadsOK = role => exportEnts(role || S.role).length > 0 && !(S.M.role[role || S.role] || {}).no_downloads;
+/* The platform's My Downloads page (crud package): the signed-in user's own exports. Report Title, Initiated At, Status, File. */
+function renderDownloads(){
+  const now = Date.now(), [bg, fg] = tone('green');
+  const when = t => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const rows = exportEnts(S.role).flatMap((E, k) => [[`${E.plural} export`, (k * 5 + 1) * 36e5, 'csv'], [`${E.plural} export, filtered`, (k * 7 + 26) * 36e5, 'xlsx']]
+    .map(([title, ago, ext]) => ({ title, at: now - ago, file: `${E.plural.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-export-${new Date(now - ago).toISOString().slice(0, 10)}.${ext}` }))).sort((a, b) => b.at - a.at).slice(0, 8);
+  return `<div class="z-ph"><div><h1>My Downloads</h1><p>Files from the exports you started</p></div></div>
+    <div class="d-panel" style="margin:0;overflow:hidden"><table class="z-t" style="width:100%"><thead><tr><th>Report title</th><th>Initiated at</th><th>Status</th><th>File</th></tr></thead><tbody>${rows.map(r => `
+      <tr><td style="font-weight:550;color:#1E1B4B">${esc(r.title)}</td><td>${esc(when(r.at))}</td><td><span class="pv-badge" style="background:${bg};color:${fg};border-color:transparent">Completed</span></td>
+      <td><span style="display:inline-flex;align-items:center;gap:6px;color:var(--brand);font-weight:550">${ic('download')}${esc(r.file)}</span></td></tr>`).join('')}</tbody></table></div>`;
+}
 function renderPage(){
   const M = S.M; const p = M.pages[S.route.page];
   if (!p) return stateBox('compass', 'Nothing to show', 'This role has no pages in its menu.');
+  if (p.type === 'system_downloads') return downloadsOK() ? renderDownloads() : stateBox('lock', 'No access', `${S.role} cannot export, so it has no downloads.`);
   if (!canPage(p)) return stateBox('lock', 'No access', `${S.role} cannot open ${p.title}.`);
   if (p.type === 'crud') return renderCrud(M.ents[p.entity], p);
   if (p.type === 'detail') return renderDetail(M.dvs[p.detail_view], S.route.id);
