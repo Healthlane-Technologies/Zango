@@ -1,5 +1,13 @@
 from django.urls import path
 
+from .mcp_views import (
+    McpActivityView,
+    McpClientDetailView,
+    McpClientsView,
+    McpConnectionDetailView,
+    McpConnectionsView,
+    McpStatusView,
+)
 from .views import (
     AgentAppScaffoldCreateView,
     AgentAppScaffoldDetailView,
@@ -21,4 +29,11 @@ urlpatterns = [
         "scaffolds/<uuid:scaffold_uuid>/requirement/",
         AgentAppScaffoldRequirementView.as_view(),
     ),
+    # Agent Mode over MCP: connected clients and what they did.
+    path("mcp/status/", McpStatusView.as_view()),
+    path("mcp/connections/", McpConnectionsView.as_view()),
+    path("mcp/connections/<str:client_id>/", McpConnectionDetailView.as_view()),
+    path("mcp/clients/", McpClientsView.as_view()),
+    path("mcp/clients/<str:client_id>/", McpClientDetailView.as_view()),
+    path("mcp/activity/", McpActivityView.as_view()),
 ]

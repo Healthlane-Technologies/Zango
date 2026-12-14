@@ -302,152 +302,24 @@ class AgentAppScaffoldCreateView(ZangoGenericPlatformAPIView):
     MAX_PROMPT_CHARS = 10_000
 
     def post(self, request, *args, **kwargs):
-        from django.conf import settings as dj
-        from django.db import transaction
-
-        from zango.apps.agent_mode.availability import probe
-        from zango.apps.agent_mode.scaffold import state_payload
-        from zango.apps.agent_mode.tasks import agent_app_scaffold
-        from zango.apps.shared.agent_mode.models import AgentAppScaffold
+        from zango.apps.agent_mode.documents import DocumentError, read_uploads
+        from zango.apps.agent_mode.services.common import user_label_of
+        from zango.apps.agent_mode.services.scaffolds import create_scaffold
 
         try:
-            status_probe = probe(None)
-            if not status_probe["available"]:
-                return get_api_response(
-                    False,
-                    {
-                        "message": "Build with AI is not available on this platform.",
-                        "reasons": status_probe["reasons"],
-                    },
-                    409,
-                )
-
-            prompt = (request.data.get("prompt") or "").strip()
-            reference = (request.data.get("reference") or "").strip()[:64]
-            direct = False
-
-            from zango.apps.agent_mode.documents import DocumentError, read_uploads
-
             try:
                 documents = read_uploads(request)
             except DocumentError as exc:
                 return get_api_response(False, {"message": str(exc)}, 400)
-
-            # Starting from a template pins its current published version now,
-            # so a publish during app creation cannot change what was chosen.
-            template_version = None
-            template_slug = (request.data.get("template_slug") or "").strip().lower()
-            if not template_slug:
-                # An app started from scratch is written in the generic Zango
-                # app spec, so it gets the same live preview as a template app.
-                from zango.apps.shared.app_templates.services.generic import (
-                    generic_version,
-                )
-
-                generic = generic_version()
-                template_version = generic
-                if generic is not None and reference:
-                    reference = ""  # its references are only examples to draft from
-            if template_slug:
-                from django.db.models import Q
-
-                from zango.apps.shared.app_templates.models import (
-                    AppTemplate,
-                    TemplateStatus,
-                )
-                from zango.apps.shared.app_templates.services.generic import (
-                    GENERIC_SLUG,
-                )
-
-                template = (
-                    AppTemplate.objects.select_related("current_version")
-                    .filter(slug=template_slug, status=TemplateStatus.PUBLISHED)
-                    # Unlisted templates can't be started; the generic one always can.
-                    .filter(Q(listed=True) | Q(slug=GENERIC_SLUG))
-                    .first()
-                )
-                if template is None or template.current_version is None:
-                    return get_api_response(
-                        False, {"message": "That template is not available."}, 400
-                    )
-                template_version = template.current_version
-                if reference and reference not in {
-                    r.get("id") for r in template_version.references or []
-                }:
-                    return get_api_response(
-                        False,
-                        {
-                            "message": "That reference journey is not part of the template."
-                        },
-                        400,
-                    )
-                if not prompt and not documents and template_version.is_direct:
-                    # Template mode: no brief. The app opens on the template's preview.
-                    direct = True
-                elif not prompt:
-                    catalogue = template_version.catalogue or {}
-                    prompt = (
-                        catalogue.get("app_prompt_prefill")
-                        or f"A new {template.name} app."
-                    ).strip()
-                    if documents:
-                        prompt = (
-                            f"{prompt} The details are in the documents I uploaded."
-                        )
-            elif documents and template_version is None:
-                return get_api_response(
-                    False,
-                    {"message": "Documents can be used with a template only."},
-                    400,
-                )
-
-            if not prompt and not direct:
-                return get_api_response(
-                    False, {"message": "Describe what you want to build."}, 400
-                )
-            app_label = " ".join(str(request.data.get("app_name") or "").split())[:120]
-            if len(prompt) > self.MAX_PROMPT_CHARS:
-                return get_api_response(
-                    False, {"message": "That description is too long."}, 400
-                )
-
-            user = getattr(request, "user", None)
-            scaffold = AgentAppScaffold.objects.create(
-                prompt=prompt,
-                reference_id=reference if template_version else "",
-                template_version=template_version,
-                # The creator's name for the app (any template): no naming call.
-                app_label=app_label,
-                # Every new app opens on the HTML prototype; the creator changes the design in chat.
-                preview_mode=(
-                    "open"
-                    if getattr(dj_settings, "AGENT_MODE_OPEN_PROTOTYPE", True)
-                    else "kit"
-                ),
-                created_by_label=(getattr(user, "email", "") or str(user or ""))[:255],
+            code, payload = create_scaffold(
+                prompt=request.data.get("prompt") or "",
+                reference=request.data.get("reference") or "",
+                template_slug=request.data.get("template_slug") or "",
+                app_name=request.data.get("app_name") or "",
+                documents=documents,
+                user_label=user_label_of(getattr(request, "user", None)),
             )
-            from zango.apps.shared.agent_mode.models import AgentScaffoldDocument
-
-            for doc in documents:
-                AgentScaffoldDocument.objects.create(
-                    scaffold=scaffold, **doc.model_fields()
-                )
-
-            def _dispatch():
-                result = agent_app_scaffold.apply_async(
-                    args=[str(scaffold.object_uuid)],
-                    queue=getattr(dj, "AGENT_MODE_QUEUE", "") or None,
-                    soft_time_limit=600,
-                    time_limit=660,
-                )
-                AgentAppScaffold.objects.filter(pk=scaffold.pk).update(
-                    celery_task_id=(result.id or "")[:64]
-                )
-
-            # ATOMIC_REQUESTS wraps this view: dispatching inline would race
-            # the worker against the row's visibility.
-            transaction.on_commit(_dispatch)
-            return get_api_response(True, state_payload(scaffold), 201)
+            return get_api_response(code in (200, 201), payload, code)
         except Exception as exc:  # noqa: BLE001
             log.exception("agent_mode: scaffold create failed")
             return get_api_response(False, {"message": str(exc)}, 500)
@@ -484,50 +356,11 @@ class AgentAppScaffoldRequirementView(ZangoGenericPlatformAPIView):
     parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     def post(self, request, scaffold_uuid, *args, **kwargs):
-        from zango.apps.agent_mode.scaffold import (
-            APP_FAILED,
-            APP_READY,
-            app_creation_state,
-            handoff_requirement,
-            state_payload,
-        )
-        from zango.apps.shared.agent_mode.models import AgentAppScaffold
+        from zango.apps.agent_mode.services.scaffolds import hand_off
 
         try:
-            # Locked for the request: two tabs polling the same scaffold would
-            # otherwise both see requirement_uuid unset and open two
-            # conversations about the same ask.
-            scaffold = (
-                AgentAppScaffold.objects.select_for_update()
-                .filter(object_uuid=scaffold_uuid)
-                .first()
-            )
-            if scaffold is None:
-                return get_api_response(False, {"message": "not found"}, 404)
-
-            if not scaffold.requirement_uuid:
-                state, error = app_creation_state(scaffold)
-                if state == APP_FAILED:
-                    return get_api_response(
-                        False,
-                        {
-                            "message": "The app could not be created.",
-                            "detail": error,
-                        },
-                        409,
-                    )
-                if state != APP_READY:
-                    return get_api_response(
-                        False,
-                        {
-                            "message": "The app is still being created.",
-                            "app_state": state,
-                        },
-                        409,
-                    )
-
-            handoff_requirement(scaffold)
-            return get_api_response(True, state_payload(scaffold), 201)
+            code, payload = hand_off(scaffold_uuid)
+            return get_api_response(code in (200, 201), payload, code)
         except Exception as exc:  # noqa: BLE001
             log.exception("agent_mode: scaffold hand-off failed")
             return get_api_response(False, {"message": str(exc)}, 500)

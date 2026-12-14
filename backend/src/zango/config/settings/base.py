@@ -50,6 +50,8 @@ SHARED_APPS = [
     "zango.apps.shared.agent_mode",
     "zango.apps.shared.platform_settings",
     "zango.apps.shared.app_templates",
+    # OAuth 2.1 authorization server for the Agent Mode MCP endpoint (public schema).
+    "oauth2_provider",
 ]
 
 
@@ -263,6 +265,34 @@ CELERY_TASK_ROUTES = {
 
 X_FRAME_OPTIONS = "ALLOW"
 
+# Agent Mode over MCP: Zango is its own OAuth 2.1 authorization server
+# (django-oauth-toolkit). Tokens it issues are accepted only by the MCP
+# endpoint; the other platform APIs keep session and Knox auth.
+OAUTH2_PROVIDER = {
+    "SCOPES": {
+        "apps:read": "See your apps, their build sessions, specs, previews and build status",
+        "apps:create": "Create new apps",
+        "requirements:write": "Answer questions, upload documents, edit specs and start changes",
+        "builds:approve": "Approve specs and start, continue or stop builds",
+        "credentials:read": "Read the passwords of an app's test users",
+    },
+    "DEFAULT_SCOPES": [
+        "apps:read",
+        "apps:create",
+        "requirements:write",
+        "builds:approve",
+        "credentials:read",
+    ],
+    "ACCESS_TOKEN_EXPIRE_SECONDS": 3600,
+    "REFRESH_TOKEN_EXPIRE_SECONDS": 30 * 24 * 3600,
+    "ROTATE_REFRESH_TOKEN": True,
+    "AUTHORIZATION_CODE_EXPIRE_SECONDS": 120,
+    # PKCE for every public client (Claude registers itself as one).
+    "PKCE_REQUIRED": "zango.apps.agent_mode.mcp.oauth.pkce_required",
+    "OAUTH2_VALIDATOR_CLASS": "zango.apps.agent_mode.mcp.oauth.McpOAuth2Validator",
+    "ALLOWED_REDIRECT_URI_SCHEMES": ["http", "https"],
+}
+
 PACKAGE_BUCKET_NAME = "zelthy3-packages"
 
 # Session Security
@@ -472,6 +502,20 @@ def setup_settings(settings, BASE_DIR):
         AGENT_MODE_STUDIO_FIX_ROUNDS=(int, 2),
         # Open prototype ("Free design"): the analyst writes a free HTML prototype.
         AGENT_MODE_OPEN_PROTOTYPE=(bool, True),
+        # Agent Mode over MCP. Off by default; the OAuth and MCP routes then answer 404.
+        AGENT_MODE_MCP_ENABLED=(bool, False),
+        # On staging/prod the platform API is internal-IP only. Claude's connectors
+        # call from the internet, so the MCP and OAuth routes may be opened up.
+        AGENT_MODE_MCP_PUBLIC=(bool, False),
+        # The public base URL clients reach (OAuth metadata, preview links).
+        # Empty: taken from the request.
+        AGENT_MODE_MCP_BASE_URL=(str, ""),
+        AGENT_MODE_MCP_PREVIEW_SECONDS=(int, 1800),
+        # Redirect hosts a self-registered client may use, besides loopback.
+        AGENT_MODE_MCP_REDIRECT_HOSTS=(list, ["claude.ai", "claude.com"]),
+        # App domains reachable from outside (a dev tunnel): MCP hands these
+        # out instead of the app's own domain, which may only resolve locally.
+        AGENT_MODE_MCP_APP_DOMAIN_SUFFIXES=(list, ["trycloudflare.com"]),
         AGENT_MODE_OPEN_FIRST_TURN_SECONDS=(int, 1500),
         AGENT_MODE_ANALYST_PROTO_BUDGET_USD=(float, 15.0),
         AGENT_MODE_STUDIO_LOOK_ROUNDS=(int, 2),
@@ -515,6 +559,14 @@ def setup_settings(settings, BASE_DIR):
     settings.AGENT_MODE_PLATFORM_URL = env("AGENT_MODE_PLATFORM_URL")
     settings.AGENT_MODE_STUDIO_FIX_ROUNDS = env("AGENT_MODE_STUDIO_FIX_ROUNDS")
     settings.AGENT_MODE_OPEN_PROTOTYPE = env("AGENT_MODE_OPEN_PROTOTYPE")
+    settings.AGENT_MODE_MCP_ENABLED = env("AGENT_MODE_MCP_ENABLED")
+    settings.AGENT_MODE_MCP_PUBLIC = env("AGENT_MODE_MCP_PUBLIC")
+    settings.AGENT_MODE_MCP_BASE_URL = env("AGENT_MODE_MCP_BASE_URL")
+    settings.AGENT_MODE_MCP_PREVIEW_SECONDS = env("AGENT_MODE_MCP_PREVIEW_SECONDS")
+    settings.AGENT_MODE_MCP_REDIRECT_HOSTS = env("AGENT_MODE_MCP_REDIRECT_HOSTS")
+    settings.AGENT_MODE_MCP_APP_DOMAIN_SUFFIXES = env(
+        "AGENT_MODE_MCP_APP_DOMAIN_SUFFIXES"
+    )
     settings.AGENT_MODE_OPEN_FIRST_TURN_SECONDS = env(
         "AGENT_MODE_OPEN_FIRST_TURN_SECONDS"
     )

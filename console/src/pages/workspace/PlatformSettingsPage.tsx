@@ -2,6 +2,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Page, PageHeader, Tabs } from '@/ui';
 import { AgentModeTab } from './settings/AgentModeTab';
 import { AiAccountsTab } from './settings/AiAccountsTab';
+import { ConnectedAgentsTab } from './settings/ConnectedAgentsTab';
 import { GeneralTab } from './settings/GeneralTab';
 import { LogConnectorsTab } from './settings/LogConnectorsTab';
 import { PlatformLogsTab } from './settings/PlatformLogsTab';
@@ -22,6 +23,12 @@ const TABS = [
 		value: 'agent',
 		label: 'Build with AI',
 		description: 'Models, credentials and limits for the requirements and build agents.',
+	},
+	{
+		value: 'agents',
+		label: 'Connected agents',
+		description:
+			'Agents such as Claude or a Slack bot that build apps over MCP, acting for the person who approved them.',
 	},
 	{
 		value: 'connectors',
@@ -60,6 +67,7 @@ export function PlatformSettingsPage() {
 			{tab === 'general' && <GeneralTab />}
 			{tab === 'ai' && <AiAccountsTab />}
 			{tab === 'agent' && <AgentModeTab />}
+			{tab === 'agents' && <ConnectedAgentsTab />}
 			{tab === 'connectors' && <LogConnectorsTab />}
 			{tab === 'logs' && <PlatformLogsTab onConfigure={() => go('connectors')} />}
 		</Page>

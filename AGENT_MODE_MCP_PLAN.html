@@ -1,0 +1,608 @@
+<title>Agent Mode MCP Plan</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: one reading column with a sticky section index on wide screens; diagrams and tables break out to the full content width. */
+:root {
+  --bg: #f5f7f6;
+  --surface: #ffffff;
+  --sunk: #eef2f1;
+  --fg: #17211f;
+  --muted: #55615e;
+  --line: #d8e0de;
+  --accent: #0e6b5c;
+  --accent-soft: #dcefe9;
+  --amber: #8a5a00;
+  --amber-soft: #fbefd5;
+  --rose: #a3324a;
+  --rose-soft: #f8e1e6;
+  --blue: #2457a6;
+  --blue-soft: #e1eafa;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #101615; --surface: #161e1c; --sunk: #1c2624; --fg: #e4ebe9; --muted: #9aa8a4; --line: #2b3735;
+    --accent: #4fc2a9; --accent-soft: #173a33; --amber: #e8b44f; --amber-soft: #3a2e14;
+    --rose: #f08aa0; --rose-soft: #3b1d25; --blue: #86aef0; --blue-soft: #1a2a45; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #101615; --surface: #161e1c; --sunk: #1c2624; --fg: #e4ebe9; --muted: #9aa8a4; --line: #2b3735;
+  --accent: #4fc2a9; --accent-soft: #173a33; --amber: #e8b44f; --amber-soft: #3a2e14;
+  --rose: #f08aa0; --rose-soft: #3b1d25; --blue: #86aef0; --blue-soft: #1a2a45; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 15px/1.65 var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.wrap { max-width: 1120px; margin: 0 auto; padding-block: 48px 96px; display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 48px; }
+nav.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 24px); align-self: start; font-size: 13px; }
+nav.toc .lbl { font: 600 11px/1 var(--font-body); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; }
+nav.toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; counter-reset: s; }
+nav.toc li { counter-increment: s; }
+nav.toc a { color: var(--muted); text-decoration: none; display: flex; gap: 8px; }
+nav.toc a::before { content: counter(s, decimal-leading-zero); font-family: var(--font-mono); font-size: 11px; color: var(--line); padding-top: 2px; }
+nav.toc a:hover, nav.toc a:focus-visible { color: var(--accent); }
+main { min-width: 0; }
+header.top { margin-bottom: 40px; }
+.eyebrow { font: 600 12px/1 var(--font-body); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+h1 { font: 700 40px/1.1 var(--font-display); margin: 12px 0 14px; text-wrap: balance; letter-spacing: -.01em; }
+.lede { font-size: 17px; color: var(--muted); max-width: 68ch; margin: 0; }
+.meta { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 18px; font-size: 13px; color: var(--muted); }
+.meta b { color: var(--fg); font-weight: 600; }
+section { padding-top: 40px; margin-top: 40px; border-top: 1px solid var(--line); }
+h2 { font: 600 24px/1.25 var(--font-display); margin: 0 0 8px; text-wrap: balance; }
+h2 .n { font: 500 13px var(--font-mono); color: var(--accent); margin-right: 10px; vertical-align: 3px; }
+h3 { font: 600 16px/1.3 var(--font-body); margin: 28px 0 8px; }
+p { max-width: 70ch; margin: 0 0 12px; }
+.sub { color: var(--muted); margin-bottom: 20px; }
+ul.plain { padding-left: 20px; margin: 0 0 12px; max-width: 70ch; }
+ul.plain li { margin-bottom: 6px; }
+code, .mono { font-family: var(--font-mono); font-size: .86em; }
+p code, li code, td code { background: var(--sunk); padding: 1px 5px; border-radius: 4px; }
+pre { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; overflow-x: auto; font: 13px/1.6 var(--font-mono); margin: 12px 0 16px; }
+pre .c { color: var(--muted); }
+pre .k { color: var(--accent); }
+pre .s { color: var(--blue); }
+.tbl { overflow-x: auto; margin: 12px 0 20px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th { text-align: left; font: 600 11px/1.2 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: 12px 14px; border-bottom: 1px solid var(--line); background: var(--sunk); white-space: nowrap; }
+td { padding: 11px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+td.t { font-family: var(--font-mono); font-size: 13px; white-space: nowrap; color: var(--accent); font-weight: 500; }
+.pill { display: inline-block; font: 600 11px/1 var(--font-body); padding: 4px 8px; border-radius: 99px; white-space: nowrap; letter-spacing: .02em; }
+.p-g { background: var(--accent-soft); color: var(--accent); }
+.p-a { background: var(--amber-soft); color: var(--amber); }
+.p-r { background: var(--rose-soft); color: var(--rose); }
+.p-b { background: var(--blue-soft); color: var(--blue); }
+
+/* decisions */
+.decisions { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 16px; }
+.dec { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+.dec .q { font: 600 11px/1.2 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.dec .a { font-weight: 600; margin: 6px 0 4px; }
+.dec .w { font-size: 13px; color: var(--muted); }
+
+/* architecture */
+.arch { display: grid; grid-template-columns: 1fr auto 1.4fr auto 1fr; align-items: stretch; gap: 10px; margin: 18px 0 8px; }
+.box { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px; min-width: 0; }
+.box h4 { font: 600 14px/1.3 var(--font-display); margin: 0 0 6px; }
+.box p, .box li { font-size: 13px; color: var(--muted); margin: 0; }
+.box ul { padding-left: 16px; margin: 6px 0 0; }
+.box.hl { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.box .tag { font: 500 11px var(--font-mono); color: var(--accent); display: block; margin-bottom: 6px; }
+.arrow { align-self: center; color: var(--muted); font: 500 12px var(--font-mono); text-align: center; line-height: 1.3; }
+.arrow span { display: block; font-size: 20px; color: var(--accent); }
+.cap { font-size: 13px; color: var(--muted); }
+
+/* journey */
+.journey { display: grid; gap: 0; margin: 20px 0; position: relative; }
+.stage { display: grid; grid-template-columns: 150px minmax(0, 1fr) minmax(0, 1fr); gap: 0 20px; padding: 16px 0; border-bottom: 1px dashed var(--line); }
+.stage:last-child { border-bottom: 0; }
+.stage .who { font: 600 13px/1.3 var(--font-display); }
+.stage .who small { display: block; font: 500 11px var(--font-mono); color: var(--muted); margin-top: 4px; }
+.stage .col-l { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin-bottom: 4px; }
+.stage .txt { font-size: 14px; }
+.stage .txt code { font-size: 12px; }
+.jhead { display: grid; grid-template-columns: 150px minmax(0, 1fr) minmax(0, 1fr); gap: 20px; font: 600 11px/1 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+
+/* next_action strip */
+.states { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0 6px; }
+.st { font: 500 12px var(--font-mono); padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); }
+.st.you { border-color: var(--amber); color: var(--amber); background: var(--amber-soft); }
+.st.end { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.st.bad { border-color: var(--rose); color: var(--rose); background: var(--rose-soft); }
+.sep { color: var(--muted); }
+
+/* phases */
+.phases { display: grid; gap: 12px; margin-top: 16px; }
+.phase { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; }
+.phase .id { font: 700 22px/1 var(--font-display); color: var(--accent); }
+.phase .id small { display: block; font: 500 11px var(--font-mono); color: var(--muted); margin-top: 6px; }
+.phase h4 { font: 600 15px/1.3 var(--font-body); margin: 0 0 6px; }
+.phase ul { margin: 0; padding-left: 18px; font-size: 14px; color: var(--muted); }
+.phase ul li { margin-bottom: 3px; }
+.phase .done { font-size: 13px; margin-top: 8px; }
+.phase .done b { color: var(--accent); }
+
+.risk { border: 1px solid var(--line); border-left: 3px solid var(--amber); background: var(--surface); border-radius: 0 8px 8px 0; padding: 12px 16px; margin: 10px 0; }
+.risk b { display: block; margin-bottom: 2px; }
+.risk p { margin: 0; font-size: 14px; color: var(--muted); }
+.note { background: var(--blue-soft); color: var(--fg); border-radius: 8px; padding: 12px 16px; font-size: 14px; margin: 12px 0; max-width: 72ch; }
+.note b { color: var(--blue); }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.two > div { min-width: 0; }
+
+@media (max-width: 900px) {
+  .wrap { grid-template-columns: minmax(0, 1fr); gap: 0; padding-block: 28px 64px; }
+  nav.toc { display: none; }
+  .arch { grid-template-columns: minmax(0, 1fr); }
+  .arrow span { transform: rotate(90deg); display: inline-block; }
+  .stage, .jhead { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .jhead { display: none; }
+  h1 { font-size: 30px; }
+}
+@media (prefers-reduced-motion: no-preference) { nav.toc a { transition: color .15s; } }
+</style>
+
+<div class="wrap">
+<nav class="toc" aria-label="Sections">
+  <div class="lbl">Contents</div>
+  <ol>
+    <li><a href="#decisions">Decisions</a></li>
+    <li><a href="#shape">How it fits</a></li>
+    <li><a href="#journey">The journey</a></li>
+    <li><a href="#session">Build session</a></li>
+    <li><a href="#tools">Tool catalogue</a></li>
+    <li><a href="#auth">Authentication</a></li>
+    <li><a href="#preview">Preview links</a></li>
+    <li><a href="#builds">Long builds</a></li>
+    <li><a href="#example">Example run</a></li>
+    <li><a href="#phases">Delivery phases</a></li>
+    <li><a href="#files">File manifest</a></li>
+    <li><a href="#risks">Risks &amp; open items</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="top">
+  <div class="eyebrow">Implementation plan · Agent Mode</div>
+  <h1>Agent Mode over MCP</h1>
+  <p class="lede">An MCP server inside zango core that lets another agent run the whole custom-app workflow the console runs today: describe the app, answer the analyst's questions, review the spec and the prototype preview, approve, build, and hand over access. Everything still runs on the Zango server. MCP is a new front door, not a second engine.</p>
+  <div class="meta"><span>Branch base <b>feat/ai-agents-console-p0</b></span><span>Status <b>v3 · built on feat/agent-mode-mcp</b></span><span>Date <b>12 Dec 2026</b></span></div>
+</header>
+
+<!-- 1 -->
+<section id="decisions">
+  <h2><span class="n">01</span>Decisions already made</h2>
+  <p class="sub">From the clarification round. The rest of the plan is built on these.</p>
+  <div class="decisions">
+    <div class="dec"><div class="q">Who connects</div><div class="a">Our internal agents</div><div class="w">Orchestrators and tools we run. Trusted callers, but still scoped and audited.</div></div>
+    <div class="dec"><div class="q">Authentication</div><div class="a">OAuth 2.1 only</div><div class="w">One token system for Claude, the Slack bot and headless jobs. No separate API tokens.</div></div>
+    <div class="dec"><div class="q">Clarifying questions</div><div class="a">Returned to the calling agent</div><div class="w">It answers from its own context or asks its human. Agent Mode never knows who answered.</div></div>
+    <div class="dec"><div class="q">Approve &amp; build</div><div class="a">Allowed with a scope</div><div class="w"><code>builds:approve</code>. Without it the agent stops at "ready" and a person approves in the console.</div></div>
+    <div class="dec"><div class="q">Preview</div><div class="a">Signed, short-lived URL</div><div class="w">Opens in any browser, no login, read-only.</div></div>
+    <div class="dec"><div class="q">Build progress</div><div class="a">Status tool, polled</div><div class="w">Start returns at once; the agent polls a status tool that says what to do next.</div></div>
+    <div class="dec"><div class="q">v1 scope</div><div class="a">Prompt, template, change, documents</div><div class="w">New apps from a prompt or a template, changes to existing apps, and document uploads.</div></div>
+    <div class="dec"><div class="q">Hosting</div><div class="a">Inside zango core</div><div class="w">A Streamable HTTP endpoint in the Django backend. Nothing new to deploy.</div></div>
+    <div class="dec"><div class="q">App access</div><div class="a">URL + roles; passwords opt-in</div><div class="w">Test-user credentials only from a separate tool with its own scope, and every call is audited.</div></div>
+    <div class="dec"><div class="q">Token reach</div><div class="a">The user's apps, optionally narrowed</div><div class="w">A token acts as the person who signed in and can be limited to a list of apps at consent.</div></div>
+    <div class="dec"><div class="q">First clients</div><div class="a">Claude and a Slack bot</div><div class="w">Claude for testing by pasting the server URL; the Slack bot as the first real client.</div></div>
+  </div>
+</section>
+
+<!-- 2 -->
+<section id="shape">
+  <h2><span class="n">02</span>How it fits</h2>
+  <p class="sub">The MCP endpoint is a thin adapter. Tools call the same service functions the console's REST views call, so both front doors behave the same.</p>
+  <div class="arch">
+    <div class="box">
+      <span class="tag">MCP client</span>
+      <h4>Calling agent</h4>
+      <p>Claude (claude.ai, Desktop, Code), the Slack bot, Agent SDK scripts. Owns the conversation with its human.</p>
+    </div>
+    <div class="arrow">JSON-RPC<span>→</span>OAuth token</div>
+    <div class="box hl">
+      <span class="tag">zango core · new</span>
+      <h4>/mcp</h4>
+      <ul>
+        <li>OAuth server: login, consent, tokens, client registration</li>
+        <li>Access token → platform user + scopes</li>
+        <li>Tool registry, input schemas</li>
+        <li>Build-session view over scaffold, requirement, run</li>
+        <li>Signed preview links, audit, rate limits</li>
+      </ul>
+    </div>
+    <div class="arrow">same calls<span>→</span>as console</div>
+    <div class="box">
+      <span class="tag">zango core · existing</span>
+      <h4>Agent Mode services</h4>
+      <p>Scaffold, requirement analyst, spec tools, prototype, studio build, test users, Celery workers.</p>
+    </div>
+  </div>
+  <p class="cap">The console keeps working exactly as it does now. An app created over MCP shows up in the console like any other, so a person can take over at any point.</p>
+
+  <h3>One prerequisite: pull the logic out of the views</h3>
+  <p>Today much of the workflow lives inside the DRF views in <code>api/platform/agent_mode/v1/views.py</code> and <code>agent_mode_admin/v1/views.py</code>: the approve view flips status and commits drafts, the requirement create view seeds templates, preview mode and focus. MCP tools must not copy that code. Phase 0 moves it into <code>apps/agent_mode/services/</code>, and the views and tools both call it.</p>
+</section>
+
+<!-- 3 -->
+<section id="journey">
+  <h2><span class="n">03</span>The journey, step by step</h2>
+  <p class="sub">The console flow on the left, mapped to what the calling agent does over MCP.</p>
+  <div class="jhead"><div>Stage</div><div>On the server (unchanged)</div><div>Over MCP</div></div>
+  <div class="journey">
+    <div class="stage">
+      <div class="who">Describe<small>scaffold</small></div>
+      <div><div class="txt">Worker names the app, creates and deploys it, then opens the first requirement with the ask.</div></div>
+      <div><div class="txt"><code>create_app(prompt, template?, documents?)</code> returns a <code>session_id</code> at once. <code>next_action = wait</code>.</div></div>
+    </div>
+    <div class="stage">
+      <div class="who">Clarify<small>requirement · gathering</small></div>
+      <div><div class="txt">Analyst asks questions in a <code>zango-questions</code> block, with options.</div></div>
+      <div><div class="txt"><code>get_session</code> returns the questions as structured data. The agent answers or asks its human, then calls <code>answer_questions</code>.</div></div>
+    </div>
+    <div class="stage">
+      <div class="who">Review<small>requirement · ready</small></div>
+      <div><div class="txt">Spec written, prototype preview built, brand set, open decisions and flags listed.</div></div>
+      <div><div class="txt">Session carries a spec summary, a signed <code>preview_url</code> and any open decisions. Optional <code>update_spec</code> and <code>resolve_decisions</code>.</div></div>
+    </div>
+    <div class="stage">
+      <div class="who">Approve<small>requirement · approved</small></div>
+      <div><div class="txt">Requirement approved, development run queued.</div></div>
+      <div><div class="txt"><code>approve_and_build</code> with scope <code>builds:approve</code>. Without the scope: <code>next_action = human_approval</code> and a console link.</div></div>
+    </div>
+    <div class="stage">
+      <div class="who">Build<small>run · queued → syncing</small></div>
+      <div><div class="txt">Preparing, planning, building, wiring, applying, roles &amp; users. May pause in <code>waiting</code>.</div></div>
+      <div><div class="txt"><code>get_build_status</code> gives phase, percent and a suggested poll interval. A pause becomes <code>next_action = user_action</code> with plain instructions.</div></div>
+    </div>
+    <div class="stage">
+      <div class="who">Use<small>run · success</small></div>
+      <div><div class="txt">App live, roles and test users created.</div></div>
+      <div><div class="txt"><code>get_app_access</code> returns the URL and roles. Passwords only from <code>get_test_credentials</code>.</div></div>
+    </div>
+    <div class="stage">
+      <div class="who">Change<small>new requirement on the app</small></div>
+      <div><div class="txt">Change request starts from the current preview, then the same review, approve and build loop.</div></div>
+      <div><div class="txt"><code>start_change(app_id, prompt, focus?)</code> returns a new <code>session_id</code>. Same loop from Clarify onward.</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 4 -->
+<section id="session">
+  <h2><span class="n">04</span>The build session</h2>
+  <p>Today the flow is split across three objects: <code>AgentAppScaffold</code>, <code>AgentRequirement</code> and <code>AgentRun</code>. An agent should not have to know that. MCP exposes one <b>build session</b> that follows the work from the first prompt to the live app, and always answers one question: <em>what should I do next?</em></p>
+  <p>A session is a small new model (<code>McpBuildSession</code>, public schema) holding links to the scaffold, requirement and run, the token that created it, and an idempotency key. Its state is worked out from the linked objects each time; nothing is copied.</p>
+
+  <h3>next_action values</h3>
+  <div class="states">
+    <span class="st">wait</span><span class="sep">→</span>
+    <span class="st you">answer_questions</span><span class="sep">→</span>
+    <span class="st you">review</span><span class="sep">→</span>
+    <span class="st you">approve</span> <span class="sep">or</span> <span class="st you">human_approval</span><span class="sep">→</span>
+    <span class="st">wait_build</span><span class="sep">↔</span>
+    <span class="st you">user_action</span><span class="sep">→</span>
+    <span class="st end">done</span> <span class="sep">/</span> <span class="st bad">failed</span>
+  </div>
+  <p class="cap">Amber means the caller has to act. Everything else means poll again after <code>retry_after_seconds</code>.</p>
+
+  <pre><span class="c">// get_session → result (trimmed)</span>
+{
+  <span class="k">"session_id"</span>: <span class="s">"ses_7Hk2…"</span>,
+  <span class="k">"kind"</span>: <span class="s">"new_app"</span>,               <span class="c">// new_app | change</span>
+  <span class="k">"app"</span>: { <span class="k">"id"</span>: <span class="s">"5b1e…"</span>, <span class="k">"name"</span>: <span class="s">"Field Visit Tracker"</span> },
+  <span class="k">"stage"</span>: <span class="s">"clarify"</span>,              <span class="c">// describe | clarify | review | approved | build | live</span>
+  <span class="k">"next_action"</span>: <span class="s">"answer_questions"</span>,
+  <span class="k">"message"</span>: <span class="s">"A few questions before I write the spec."</span>,
+  <span class="k">"questions"</span>: [
+    { <span class="k">"id"</span>: <span class="s">"q1"</span>, <span class="k">"question"</span>: <span class="s">"Who approves a visit report?"</span>,
+      <span class="k">"options"</span>: [<span class="s">"Area manager"</span>, <span class="s">"Regional head"</span>, <span class="s">"No approval"</span>],
+      <span class="k">"multi"</span>: false, <span class="k">"allow_other"</span>: true }
+  ],
+  <span class="k">"preview_url"</span>: null,
+  <span class="k">"retry_after_seconds"</span>: null,
+  <span class="k">"console_url"</span>: <span class="s">"https://…/console/apps/5b1e…/agent"</span>
+}</pre>
+  <div class="note"><b>Plain status, like the console.</b> Following the rule that app creators see progress, not failures, the session's <code>message</code> is plain language. Raw tool output and stack traces stay out of results. Internal callers who need detail can read the run report resource.</div>
+</section>
+
+<!-- 5 -->
+<section id="tools">
+  <h2><span class="n">05</span>Tool catalogue</h2>
+  <p class="sub">Tools are built around the workflow, not one per REST endpoint. Each one returns the updated session, so the agent never needs a separate call to find out where it is.</p>
+
+  <h3>Start</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>Tool</th><th>What it does</th><th>Uses today</th><th>Scope</th></tr></thead>
+    <tbody>
+      <tr><td class="t">list_templates</td><td>Catalogue of app templates with their reference journeys.</td><td>app-templates API</td><td><span class="pill p-b">apps:read</span></td></tr>
+      <tr><td class="t">create_app</td><td>New app from a prompt, optionally on a template and reference, optionally with documents. Takes an <code>idempotency_key</code>.</td><td>scaffold create + hand-off</td><td><span class="pill p-g">apps:create</span></td></tr>
+      <tr><td class="t">start_change</td><td>Change request on an existing app, optionally pointing at a screen (<code>focus</code>).</td><td>requirement create</td><td><span class="pill p-g">requirements:write</span></td></tr>
+      <tr><td class="t">list_apps</td><td>Apps this token can reach, with their latest session.</td><td>apps list</td><td><span class="pill p-b">apps:read</span></td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Requirement and review</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>Tool</th><th>What it does</th><th>Uses today</th><th>Scope</th></tr></thead>
+    <tbody>
+      <tr><td class="t">get_session</td><td>Where the session stands and what to do next (shape above).</td><td>scaffold, requirement, run detail</td><td><span class="pill p-b">apps:read</span></td></tr>
+      <tr><td class="t">answer_questions</td><td>Answers by question id, plus an optional free-text message. Returns at once; the analyst replies on a worker.</td><td>requirement messages</td><td><span class="pill p-g">requirements:write</span></td></tr>
+      <tr><td class="t">upload_document</td><td>Adds a PDF, DOCX or image (base64, size-capped) to the requirement.</td><td>requirement documents</td><td><span class="pill p-g">requirements:write</span></td></tr>
+      <tr><td class="t">get_spec</td><td>Full spec text (Markdown or template YAML), revision number and validation issues.</td><td>spec GET</td><td><span class="pill p-b">apps:read</span></td></tr>
+      <tr><td class="t">update_spec</td><td>Replaces the spec at a <code>base_revision</code>; validates YAML specs first.</td><td>spec PUT, validate</td><td><span class="pill p-g">requirements:write</span></td></tr>
+      <tr><td class="t">get_preview</td><td>Fresh signed preview URL for the current or a given prototype version.</td><td>prototype view</td><td><span class="pill p-b">apps:read</span></td></tr>
+      <tr><td class="t">resolve_decisions</td><td>Answers open decisions, confirms flags, sets the brand colour, in one call.</td><td>decisions, flags, theme</td><td><span class="pill p-g">requirements:write</span></td></tr>
+      <tr><td class="t">discard_session</td><td>Abandons an open requirement.</td><td>requirement discard</td><td><span class="pill p-g">requirements:write</span></td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Build and access</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>Tool</th><th>What it does</th><th>Uses today</th><th>Scope</th></tr></thead>
+    <tbody>
+      <tr><td class="t">approve_and_build</td><td>Approves the ready requirement (committing any draft) and queues the run. Refused while another run holds the app.</td><td>approve + run create</td><td><span class="pill p-a">builds:approve</span></td></tr>
+      <tr><td class="t">get_build_status</td><td>Phase, percent, plain message, pause reason, <code>retry_after_seconds</code>.</td><td>run detail, event tail</td><td><span class="pill p-b">apps:read</span></td></tr>
+      <tr><td class="t">continue_build</td><td>Resumes a run paused in <code>waiting</code> once the pause reason is dealt with.</td><td>run continue</td><td><span class="pill p-a">builds:approve</span></td></tr>
+      <tr><td class="t">abort_build</td><td>Stops the active run.</td><td>run abort</td><td><span class="pill p-a">builds:approve</span></td></tr>
+      <tr><td class="t">get_app_access</td><td>App URL, roles, test-user usernames (no passwords).</td><td>app access, declared users</td><td><span class="pill p-b">apps:read</span></td></tr>
+      <tr><td class="t">get_test_credentials</td><td>Test-user passwords. Audited on every call.</td><td>test users</td><td><span class="pill p-r">credentials:read</span></td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Resources and prompt</h3>
+  <ul class="plain">
+    <li><code>zango://sessions/{id}/spec</code>: the spec as a readable resource, for clients that prefer resources to tool output.</li>
+    <li><code>zango://sessions/{id}/prototype.html</code>: the raw preview HTML, fetched only on request because it is large.</li>
+    <li><code>zango://runs/{id}/report</code>: the build report the console already serves as <code>report.html</code>.</li>
+    <li>Prompt <code>build_zango_app</code>: a short guide for the calling model on the loop: create, follow <code>next_action</code>, never guess answers about the business without asking its human.</li>
+  </ul>
+</section>
+
+<!-- 6 -->
+<section id="auth">
+  <h2><span class="n">06</span>Authentication</h2>
+  <p>Platform APIs today accept a session cookie or a DRF/Knox token, with no scopes and no expiry. MCP uses <b>OAuth 2.1 only</b>. Zango becomes its own authorization server, following the MCP authorization spec. Every caller (Claude, the Slack bot, a headless job) gets short-lived access tokens tied to a person or a named service user, with scopes. There is no second token system.</p>
+
+  <h3>First, a client is registered</h3>
+  <p>Before a client can ask anyone to log in, Zango must know it: its client ID and where to send the browser back after login. There are two ways, and both end up as the same kind of record.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Way</th><th>How</th><th>Used by</th></tr></thead>
+    <tbody>
+      <tr><td class="t">manual</td><td>Added once in Zango admin or with a management command: name, client ID and secret, redirect URL, scopes it may ask for.</td><td>Slack bot, Agent SDK scripts, CI</td></tr>
+      <tr><td class="t">dynamic</td><td>The client registers itself by calling <code>/oauth/register</code> the first time it connects. You only paste the MCP URL.</td><td>Claude (claude.ai, Desktop, Code)</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>How Claude connects, given only the URL</h3>
+  <div class="journey">
+    <div class="stage"><div class="who">1 · Knock</div><div class="txt">Claude calls <code>/mcp</code> with no token.</div><div class="txt">Zango replies <code>401</code> with a <code>WWW-Authenticate</code> header pointing at its resource metadata.</div></div>
+    <div class="stage"><div class="who">2 · Discover</div><div class="txt">Claude reads <code>/.well-known/oauth-protected-resource</code> and <code>/.well-known/oauth-authorization-server</code>.</div><div class="txt">They list the login, token, registration and revoke URLs and the scopes.</div></div>
+    <div class="stage"><div class="who">3 · Register</div><div class="txt">Claude calls <code>/oauth/register</code> with its name and callback URL.</div><div class="txt">Zango creates a public client (no secret, PKCE required) and returns a client ID.</div></div>
+    <div class="stage"><div class="who">4 · Log in</div><div class="txt">Your browser opens <code>/oauth/authorize</code>. You sign in with your normal platform login.</div><div class="txt">A consent page shows the client, the scopes and an optional app limit. You approve.</div></div>
+    <div class="stage"><div class="who">5 · Token</div><div class="txt">Claude swaps the one-time code at <code>/oauth/token</code>.</div><div class="txt">It gets an access token (1 hour) and a refresh token (30 days), then calls the tools as you.</div></div>
+  </div>
+
+  <h3>How the Slack bot connects</h3>
+  <ul class="plain">
+    <li>Registered once, manually, as a confidential client with a secret and the redirect URL <code>https://&lt;bot&gt;/oauth/zango/callback</code>.</li>
+    <li>The first time a Slack user asks for something, the bot posts a "Connect Zango" button. It opens the same login and consent page as above.</li>
+    <li>Zango redirects to the <b>bot's server</b>, which swaps the code for tokens and stores them <b>in the bot's own database</b>: <code>slack_user_id → access_token, refresh_token, expires_at</code>, encrypted at rest. Zango stores nothing about Slack.</li>
+    <li>On each Slack message the bot looks up that person's tokens, refreshes them if they've expired, and calls MCP. Apps, approvals and audit rows belong to the real person, and their normal permissions apply.</li>
+  </ul>
+
+  <h3>Jobs with no person behind them</h3>
+  <p>CI and scheduled orchestrators use the <code>client_credentials</code> grant. The client is tied to a named service user with fixed scopes and an app allowlist. For local development, a management command issues a token for a user directly, so scripts don't need a browser.</p>
+
+  <h3>How it's built</h3>
+  <ul class="plain">
+    <li><code>django-oauth-toolkit</code> provides authorize, token, revoke, PKCE, refresh tokens, client credentials and token storage.</li>
+    <li>We write the parts it doesn't ship: the two <code>.well-known</code> metadata views, the <code>/oauth/register</code> view (RFC 7591), the <code>401</code> + <code>WWW-Authenticate</code> response on the MCP endpoint, and the consent page in our platform look.</li>
+    <li>Tokens from this authorization server are accepted only by the MCP endpoint (the other platform APIs keep session and Knox auth), so an MCP token can't be replayed against the rest of the platform. Clients may send the RFC 8707 <code>resource</code> parameter; it is accepted.</li>
+    <li>The endpoint lives at <code>/mcp</code> and the OAuth routes at <code>/oauth/…</code> and <code>/.well-known/…</code>, outside <code>/api/</code>: on staging and prod <code>/api/</code> is internal-IP only, and <code>AGENT_MODE_MCP_PUBLIC</code> opens just these routes for claude.ai. Everything is off unless <code>AGENT_MODE_MCP_ENABLED</code> is set.</li>
+  </ul>
+
+  <h3>Testing from Claude</h3>
+  <ul class="plain">
+    <li><b>Claude Code on your machine</b> can connect to <code>http://localhost:8000/mcp</code> directly (<code>claude mcp add --transport http …</code>). It registers itself with a localhost callback, so this works from day one.</li>
+    <li><b>claude.ai and Claude Desktop connectors</b> are called from the internet, so they need a public HTTPS URL: staging, or a tunnel to your machine. Their callback URL is on claude.ai and has to be on the allowed redirect list for dynamically registered clients.</li>
+  </ul>
+
+  <h3>Scopes</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>Scope</th><th>Allows</th><th>Typical holder</th></tr></thead>
+    <tbody>
+      <tr><td class="t">apps:read</td><td>List apps and templates, read sessions, specs, previews, build status, app URL.</td><td>Every token</td></tr>
+      <tr><td class="t">apps:create</td><td>Create new apps.</td><td>Orchestrators that start projects</td></tr>
+      <tr><td class="t">requirements:write</td><td>Answer questions, upload documents, edit the spec, start changes.</td><td>Any agent working on requirements</td></tr>
+      <tr><td class="t">builds:approve</td><td>Approve a spec, start, continue and stop builds.</td><td>Fully autonomous agents only</td></tr>
+      <tr><td class="t">credentials:read</td><td>Read test-user passwords.</td><td>Agents that run end-to-end checks</td></tr>
+    </tbody>
+  </table></div>
+
+  <p class="cap">Scopes are chosen at consent. A person can never grant more than their own platform role allows.</p>
+
+  <h3>Every call</h3>
+  <ul class="plain">
+    <li>Resolves to a real platform user (a person, or the service user for client credentials), so the existing app permissions and tenancy checks apply unchanged.</li>
+    <li>If the grant has an app allowlist, apps outside it are invisible, not just forbidden.</li>
+    <li>Writes an audit row: user, client, tool, app, session, outcome. <code>get_test_credentials</code> and <code>approve_and_build</code> are always logged.</li>
+    <li>Rate limited per client and user, with a lower limit on <code>create_app</code>.</li>
+  </ul>
+</section>
+
+<!-- 7 -->
+<section id="preview">
+  <h2><span class="n">07</span>Preview links</h2>
+  <p>The prototype view today needs a console session. A calling agent's human won't have one, so the session result carries a signed link instead.</p>
+  <ul class="plain">
+    <li>New route <code>/mcp/preview/&lt;token&gt;/</code> on the platform domain. The token is a Django <code>TimestampSigner</code> value holding app, requirement and the prototype's hash.</li>
+    <li>Valid for 30 minutes by default. <code>get_preview</code> always issues a fresh one, so an expired link is never a dead end.</li>
+    <li>Serves the same assembled HTML the console shows (<code>prototype.assemble</code>), read-only, with the same sandbox CSP and <code>X-Robots-Tag: noindex</code>.</li>
+    <li>Pinned to a version: a link shared for review keeps showing what was reviewed, even if the analyst revises the prototype later.</li>
+    <li>For change sessions, the session also gives the baseline link, so a reviewer can compare before and after.</li>
+  </ul>
+</section>
+
+<!-- 8 -->
+<section id="builds">
+  <h2><span class="n">08</span>Long builds and waiting</h2>
+  <p>Builds take minutes, and the analyst's replies take tens of seconds. No tool call blocks on either. Each action tool returns at once with <code>next_action = wait</code> or <code>wait_build</code> and a <code>retry_after_seconds</code> sized to the stage (about 5 s while the analyst writes, about 20 s while building).</p>
+  <div class="note"><b>Changed from the earlier option.</b> We discussed sending MCP progress notifications as well. That needs a held-open SSE stream per caller, and our backend runs gunicorn with sync workers, so each stream would tie up a worker for the length of a build. v1 uses a stateless endpoint with plain JSON replies and polling only. Notifications and a webhook callback are listed as later work.</div>
+  <h3>When a build pauses</h3>
+  <p>A run in <code>waiting</code> is paused for something only a person can do, such as a hosts entry or installing Playwright on a local machine. MCP returns <code>next_action = user_action</code> with the plain instructions the console shows today. Once it's done, the agent calls <code>continue_build</code>. On the shared server these pauses should be rare.</p>
+</section>
+
+<!-- 9 -->
+<section id="example">
+  <h2><span class="n">09</span>Example run</h2>
+  <p class="sub">An orchestrator building a field-visit app for its human, start to finish.</p>
+<pre><span class="k">→ create_app</span>({ prompt: <span class="s">"Track field visits by reps, with manager approval"</span>, idempotency_key: <span class="s">"fv-001"</span> })
+<span class="c">← session ses_7Hk2 · stage describe · next_action wait · retry_after 5</span>
+
+<span class="k">→ get_session</span>(ses_7Hk2)            <span class="c">… polled until the analyst replies</span>
+<span class="c">← next_action answer_questions · 3 questions (approver, offline use, photo proof)</span>
+   <span class="c">orchestrator asks its human two of them, answers the third from the brief</span>
+
+<span class="k">→ answer_questions</span>(ses_7Hk2, { answers: { q1: <span class="s">"Area manager"</span>, q2: <span class="s">"No"</span>, q3: [<span class="s">"Photo"</span>, <span class="s">"GPS"</span>] } })
+<span class="c">← next_action wait</span>
+<span class="k">→ get_session</span>(ses_7Hk2)
+<span class="c">← stage review · next_action approve · preview_url https://…/mcp/preview/eyJ… (30 min)</span>
+   <span class="c">orchestrator sends the link to its human, who asks for a "rejected" status</span>
+
+<span class="k">→ answer_questions</span>(ses_7Hk2, { message: <span class="s">"Add a Rejected status with a reason"</span> })
+<span class="k">→ get_session</span>(ses_7Hk2)
+<span class="c">← next_action approve · preview_url (version 2)</span>
+
+<span class="k">→ approve_and_build</span>(ses_7Hk2)       <span class="c">needs builds:approve</span>
+<span class="c">← stage build · next_action wait_build · retry_after 20</span>
+<span class="k">→ get_build_status</span>(ses_7Hk2)       <span class="c">… phase building 40% … wiring 70% … users 95%</span>
+<span class="c">← stage live · next_action done</span>
+
+<span class="k">→ get_app_access</span>(app 5b1e)
+<span class="c">← url https://field-visits.…  roles [Rep, Area manager, Admin]  users [rep1, manager1, admin1]</span></pre>
+</section>
+
+<!-- 10 -->
+<section id="phases">
+  <h2><span class="n">10</span>Delivery phases</h2>
+  <p class="sub">Each phase ends in something we can run against the local server and see working.</p>
+  <div class="phases">
+    <div class="phase"><div class="id">P0<small>refactor</small></div><div>
+      <h4>Service layer and build session</h4>
+      <ul>
+        <li>Move workflow logic out of the agent_mode REST views into <code>apps/agent_mode/services/</code> (scaffold, requirement, spec, prototype, run, access).</li>
+        <li>REST views call the services; their responses stay byte-for-byte the same.</li>
+        <li>Add <code>McpBuildSession</code> and the <code>next_action</code> resolver, with unit tests for every stage.</li>
+      </ul>
+      <div class="done"><b>Done when</b> the existing agent_mode test suite passes untouched and the console flow works in Chrome.</div>
+    </div></div>
+    <div class="phase"><div class="id">P1<small>skeleton</small></div><div>
+      <h4>OAuth server, endpoint, read-only tools</h4>
+      <ul>
+        <li><code>django-oauth-toolkit</code> set up: authorize, token, revoke, PKCE, refresh, client credentials.</li>
+        <li>Metadata views, <code>/oauth/register</code>, the consent page, and the <code>401</code> + <code>WWW-Authenticate</code> response.</li>
+        <li>Token authentication on the MCP endpoint: scope checks, app allowlist, audit rows, rate limits.</li>
+        <li>Stateless Streamable HTTP endpoint at <code>/mcp</code>: <code>initialize</code>, <code>tools/list</code>, <code>tools/call</code>, <code>resources/read</code>, using the <code>mcp</code> package's types (already pinned at 1.30.0).</li>
+        <li>Tools: <code>list_templates</code>, <code>list_apps</code>, <code>get_session</code>, <code>get_spec</code>, <code>get_build_status</code>.</li>
+        <li>Management commands to register a client and issue a dev token.</li>
+      </ul>
+      <div class="done"><b>Done when</b> Claude Code, given only the local URL, registers itself, you log in and approve, and it lists the tools and reads an existing app's session.</div>
+    </div></div>
+    <div class="phase"><div class="id">P2<small>core flow</small></div><div>
+      <h4>New app from a prompt, end to end</h4>
+      <ul>
+        <li><code>create_app</code>, <code>answer_questions</code>, <code>update_spec</code>, <code>resolve_decisions</code>, <code>discard_session</code>.</li>
+        <li>Signed preview route and <code>get_preview</code>.</li>
+        <li><code>approve_and_build</code>, <code>continue_build</code>, <code>abort_build</code>, <code>get_app_access</code>, <code>get_test_credentials</code>.</li>
+        <li>An Agent SDK script in <code>e2e-tests/mcp/</code> that drives a full build and answers questions with a fixed brief.</li>
+      </ul>
+      <div class="done"><b>Done when</b> the script builds a working app on the local server with no console interaction, the same flow works by chatting in Claude Code, and the app shows up in the console afterwards.</div>
+    </div></div>
+    <div class="phase"><div class="id">P3<small>breadth</small></div><div>
+      <h4>Templates, documents, changes</h4>
+      <ul>
+        <li><code>create_app</code> with <code>template_slug</code> and <code>reference</code>, including template-mode YAML specs.</li>
+        <li><code>upload_document</code> with type and size limits that match the console.</li>
+        <li><code>start_change</code> with <code>focus</code>, and baseline preview links.</li>
+        <li>Resources and the <code>build_zango_app</code> prompt.</li>
+      </ul>
+      <div class="done"><b>Done when</b> the e2e script covers one template app and one change request on an app built in P2.</div>
+    </div></div>
+    <div class="phase"><div class="id">P4<small>clients</small></div><div>
+      <h4>claude.ai connector and the Slack bot</h4>
+      <ul>
+        <li>MCP endpoint on staging over HTTPS; claude.ai callback on the allowed redirect list.</li>
+        <li>Slack bot registered as a confidential client; its "Connect Zango" flow and per-user token storage are built on the bot's side.</li>
+      </ul>
+      <div class="done"><b>Done when</b> the P2 flow completes from a claude.ai custom connector and from a Slack thread, each as the person who connected.</div>
+    </div></div>
+    <div class="phase"><div class="id">P5<small>console</small></div><div>
+      <h4>Console: connected clients and MCP activity</h4>
+      <ul>
+        <li>Workspace settings page: the clients you've connected, their scopes and app limits, last use, and a disconnect button that revokes their tokens.</li>
+        <li>Admin view of registered clients, with a way to remove dynamically registered ones nobody uses.</li>
+        <li>Badge on sessions started over MCP, and the audit trail per app.</li>
+      </ul>
+      <div class="done"><b>Done when</b> a person can see and disconnect every client acting for them, and their calls are visible per app.</div>
+    </div></div>
+  </div>
+</section>
+
+<!-- 11 -->
+<section id="files">
+  <h2><span class="n">11</span>File manifest</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Path</th><th>Change</th><th>Purpose</th></tr></thead>
+    <tbody>
+      <tr><td class="t">apps/agent_mode/services/</td><td><span class="pill p-g">new</span></td><td>Workflow functions shared by REST and MCP.</td></tr>
+      <tr><td class="t">api/platform/agent_mode/v1/views.py</td><td><span class="pill p-b">modify</span></td><td>Call services instead of holding logic.</td></tr>
+      <tr><td class="t">api/platform/agent_mode_admin/v1/views.py</td><td><span class="pill p-b">modify</span></td><td>Scaffold create and hand-off through services.</td></tr>
+      <tr><td class="t">apps/agent_mode/mcp/server.py</td><td><span class="pill p-g">new</span></td><td>JSON-RPC handling, tool and resource registry.</td></tr>
+      <tr><td class="t">apps/agent_mode/mcp/tools.py</td><td><span class="pill p-g">new</span></td><td>Tool definitions, input schemas, scope per tool.</td></tr>
+      <tr><td class="t">apps/agent_mode/mcp/session.py</td><td><span class="pill p-g">new</span></td><td>Build-session payload and <code>next_action</code> resolver.</td></tr>
+      <tr><td class="t">apps/agent_mode/mcp/auth.py</td><td><span class="pill p-g">new</span></td><td>OAuth access-token check on the endpoint, scopes, allowlist, <code>401</code> + <code>WWW-Authenticate</code>.</td></tr>
+      <tr><td class="t">apps/agent_mode/mcp/oauth.py</td><td><span class="pill p-g">new</span></td><td><code>.well-known</code> metadata, <code>/oauth/register</code>, consent page.</td></tr>
+      <tr><td class="t">config/settings/base.py</td><td><span class="pill p-b">modify</span></td><td><code>oauth2_provider</code> app, PKCE required, token lifetimes, scopes.</td></tr>
+      <tr><td class="t">backend/requirements/base.txt</td><td><span class="pill p-b">modify</span></td><td>Add <code>django-oauth-toolkit</code>.</td></tr>
+      <tr><td class="t">apps/agent_mode/mcp/preview_links.py</td><td><span class="pill p-g">new</span></td><td>Sign and verify preview tokens; the public preview view.</td></tr>
+      <tr><td class="t">apps/shared/agent_mode/models.py + 0007_mcp</td><td><span class="pill p-b">modify</span></td><td><code>McpBuildSession</code>, <code>McpClientConsent</code> (app allowlist), <code>McpRegisteredClient</code>, <code>McpAuditEntry</code>. Tokens and clients live in <code>oauth2_provider</code>'s own tables.</td></tr>
+      <tr><td class="t">config/urls_public.py + mcp/urls.py</td><td><span class="pill p-b">modify</span></td><td>Mount <code>/mcp</code>, <code>/oauth/</code>, <code>/.well-known/</code> and the preview route.</td></tr>
+      <tr><td class="t">api/platform/agent_mode_admin/v1/mcp_views.py</td><td><span class="pill p-g">new</span></td><td>Console APIs: connections, clients, activity.</td></tr>
+      <tr><td class="t">apps/agent_mode/management/commands/agent_mode_mcp_client.py</td><td><span class="pill p-g">new</span></td><td>Register a client, issue a dev token, revoke.</td></tr>
+      <tr><td class="t">tests/apps/agent_mode/test_mcp.py</td><td><span class="pill p-g">new</span></td><td>Session resolver, scopes, allowlist, each tool, signed links.</td></tr>
+      <tr><td class="t">e2e-tests/mcp/</td><td><span class="pill p-g">new</span></td><td>Agent SDK client that drives a full build.</td></tr>
+      <tr><td class="t">console/src/pages/workspace/settings/</td><td><span class="pill p-b">modify</span></td><td>Connected clients page (P5).</td></tr>
+    </tbody>
+  </table></div>
+  <p class="cap">Paths under <code>backend/src/zango/</code> unless shown otherwise.</p>
+</section>
+
+<!-- 12 -->
+<section id="risks">
+  <h2><span class="n">12</span>Risks and open items</h2>
+  <div class="risk"><b>Refactor touches the live console flow</b><p>P0 moves code the console depends on. Keep responses identical, run the full agent_mode suite, and check the console in Chrome before starting P1.</p></div>
+  <div class="risk"><b>Agents answering business questions on their own</b><p>A calling agent may guess answers it should have asked its human about. The prompt and tool descriptions say so plainly, and every answer is stored with the session so a person can see what the agent decided.</p></div>
+  <div class="risk"><b>One active run per app</b><p>An agent and a person in the console can collide on the same app. <code>approve_and_build</code> returns a clear "a build is already running" result with the run id instead of an error.</p></div>
+  <div class="risk"><b>Preview links leave the building</b><p>Signed links work without login. Keep them short-lived, version-pinned, read-only and unindexed; never put test data with real personal details into prototypes.</p></div>
+  <div class="risk"><b>Open client registration</b><p>Anyone who can reach <code>/oauth/register</code> can create a client. That alone grants nothing, because a person still has to log in and approve. Even so, rate-limit registration, accept only https or localhost redirect URLs, show the client's name and redirect host on the consent page, and clean up clients nobody has used.</p></div>
+  <div class="risk"><b>Slack bot holds people's tokens</b><p>The bot's database holds refresh tokens for everyone who connected. Encrypt them with a key kept outside that database, and revoke them through <code>/oauth/revoke</code> when someone disconnects or leaves.</p></div>
+  <div class="risk"><b>Credentials over MCP</b><p>Passwords travel through the calling agent's context and logs. Keep <code>credentials:read</code> off by default and audit every read.</p></div>
+  <div class="risk"><b>Cost of unattended builds</b><p>An agent loop can start many builds. Rate-limit <code>create_app</code> and <code>approve_and_build</code> per token, and report model usage per session, as the console already does per run.</p></div>
+
+  <h3>Open items to settle before P1</h3>
+  <ul class="plain">
+    <li>Should the MCP endpoint live on the platform domain only, or also behind the same Jamf/VPN rules as the console?</li>
+    <li>Preview link lifetime: 30 minutes, or longer for links shared with business reviewers?</li>
+    <li>Where does the Slack bot run, and does it already have a database for per-user tokens?</li>
+    <li>Which public HTTPS URL will claude.ai connect to for testing: staging, or a tunnel to a dev machine?</li>
+    <li>Token lifetimes: 1-hour access and 30-day refresh, or shorter refresh for bots?</li>
+  </ul>
+</section>
+</main>
+</div>

@@ -84,9 +84,12 @@ class PlatformUserLoginView(LoginView):
 
     @staticmethod
     def _post_login_url(request):
-        """Return to the console when login was triggered from it; otherwise the App Panel."""
+        """Return to the console (or an MCP client's consent page) when login was triggered
+        from it; otherwise the App Panel."""
         next_url = request.POST.get("next") or request.GET.get("next", "")
-        if next_url.startswith("/console/") and url_has_allowed_host_and_scheme(
+        if next_url.startswith(
+            ("/console/", "/oauth/authorize/")
+        ) and url_has_allowed_host_and_scheme(
             next_url,
             allowed_hosts={request.get_host()},
             require_https=request.is_secure(),

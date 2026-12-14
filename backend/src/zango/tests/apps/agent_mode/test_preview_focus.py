@@ -85,14 +85,13 @@ class WiringTests(unittest.TestCase):
 
     def test_the_message_view_cleans_and_stores_the_focus(self):
         views = (self.SRC / "api/platform/agent_mode/v1/views.py").read_text()
-        self.assertIn('clean_focus(request.data.get("focus"))', views)
-        self.assertIn("preview_focus=focus or {}", views)
+        service = (self.SRC / "apps/agent_mode/services/requirements.py").read_text()
+        self.assertIn('focus=clean_focus(request.data.get("focus"))', views)
+        self.assertIn("preview_focus=focus or {}", service)
 
     def test_a_new_change_stores_the_focus_on_its_first_message(self):
-        views = (self.SRC / "api/platform/agent_mode/v1/views.py").read_text()
-        self.assertIn(
-            'requirement, prompt, clean_focus(request.data.get("focus"))', views
-        )
+        service = (self.SRC / "apps/agent_mode/services/requirements.py").read_text()
+        self.assertIn("first = append_user_message(requirement, prompt, focus)", service)
 
     def test_the_turn_appends_the_note_to_the_message(self):
         tasks = (self.SRC / "apps/agent_mode/tasks.py").read_text()

@@ -21,6 +21,8 @@ import zango
 BACKEND_SRC = Path(zango.__file__).resolve().parent
 REPO_FRONTEND = BACKEND_SRC.parents[2] / "frontend"
 AGENT_MODE_VIEWS = BACKEND_SRC / "api/platform/agent_mode/v1/views.py"
+# The workflow moved into services shared with MCP; views answer with what they return.
+AGENT_MODE_SERVICES = sorted((BACKEND_SRC / "apps/agent_mode/services").glob("*.py"))
 USE_API = REPO_FRONTEND / "src/hooks/useApi.jsx"
 
 
@@ -33,6 +35,8 @@ class AgentModeResponseStatusTests(TestCase):
         """
         source = AGENT_MODE_VIEWS.read_text()
         codes = {int(m) for m in re.findall(r"get_api_response\([^()]*?,\s*(\d{3})\)", source)}
+        for service in AGENT_MODE_SERVICES:
+            codes |= {int(m) for m in re.findall(r"return (\d{3}),", service.read_text())}
         # Multi-line calls are the common form; catch their trailing status too.
         codes |= {int(m) for m in re.findall(r"^\s*(\d{3}),\s*$", source, re.M)}
         understood = {200, 201, 400, 404, 409, 500}
@@ -49,11 +53,11 @@ class AgentModeResponseStatusTests(TestCase):
 
     def test_messages_endpoint_returns_200(self):
         """The specific regression: this endpoint returned 202."""
-        source = AGENT_MODE_VIEWS.read_text()
-        start = source.index("class AgentRequirementMessageView")
-        body = source[start : source.index("\nclass ", start + 1)]
+        source = (BACKEND_SRC / "apps/agent_mode/services/requirements.py").read_text()
+        start = source.index("def post_message")
+        body = source[start : source.index("\ndef ", start + 1)]
         self.assertIn(
-            'get_api_response(True, {"status": requirement.status}, 200)',
+            'return 200, {"status": requirement.status}',
             body,
             "the messages endpoint must return 200 — the panel renders 202 as "
             "a generic Server Error",

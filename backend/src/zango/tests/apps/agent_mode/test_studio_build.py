@@ -1043,6 +1043,7 @@ class WaitingRunTests(StudioTestBase):
                 mock.patch.object(views.AgentRun, "objects", manager), \
                 mock.patch.object(views.transaction, "on_commit", lambda fn: fn()), \
                 mock.patch.object(views, "_in_tenant", lambda tenant: contextlib.nullcontext()), \
+                mock.patch("zango.apps.agent_mode.services.runs.in_tenant", lambda tenant: contextlib.nullcontext()), \
                 mock.patch.object(StudioBuild, "still_failing", return_value=list(missing)), \
                 mock.patch("zango.apps.agent_mode.tasks.agent_run_continue.apply_async") as dispatch:
             dispatch.return_value = SimpleNamespace(id="task-9")

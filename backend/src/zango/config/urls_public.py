@@ -9,6 +9,8 @@ from zango.core.decorators import internal_access_only
 
 
 urlpatterns = [
+    # Agent Mode over MCP: /mcp, /oauth/…, /.well-known/… (off unless AGENT_MODE_MCP_ENABLED).
+    path("", include("zango.apps.agent_mode.mcp.urls")),
     re_path(
         r"^auth/",
         include("zango.apps.shared.platformauth.urls"),

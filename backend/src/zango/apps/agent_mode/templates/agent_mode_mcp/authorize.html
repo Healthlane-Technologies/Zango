@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Connect {{ client_name }} · Zango</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap">
+<style>
+  /* The console's tokens (console/src/styles/tokens.css), so this page looks like the console. */
+  :root {
+    --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --bg: #fafafa; --panel: #fff; --subtle: #f4f4f5; --hover: #f4f4f5;
+    --border: #e4e4e7; --border-2: #d4d4d8; --border-soft: #efeff1;
+    --t1: #18181b; --t2: #3f3f46; --t3: #71717a; --t4: #a1a1aa;
+    --accent: #4f46e5; --accent-h: #4338ca; --accent-soft: #eef2ff; --accent-t: #4338ca;
+    --ring: rgba(79, 70, 229, 0.18); --navy: #1e1b4b;
+    --amber-soft: #fffbeb; --amber-t: #b45309; --red-soft: #fef2f2; --red-t: #b91c1c;
+    --sh-card: 0 1px 2px rgba(24, 24, 27, 0.04);
+    --sh-pop: 0 0 0 1px rgba(24, 24, 27, 0.06), 0 8px 24px -4px rgba(24, 24, 27, 0.14), 0 2px 6px rgba(24, 24, 27, 0.05);
+    color-scheme: light;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    font-family: var(--font); font-feature-settings: 'cv11', 'ss01'; -webkit-font-smoothing: antialiased;
+    font-size: 13px; line-height: 1.5; color: var(--t2);
+    background: radial-gradient(1200px 400px at 50% -120px, var(--accent-soft), transparent 70%), var(--bg);
+    display: flex; flex-direction: column; align-items: center; padding: 40px 16px 32px;
+  }
+  .brandrow { display: flex; align-items: center; gap: 8px; margin-bottom: 22px; }
+  .brandrow svg { width: 22px; height: 22px; }
+  .brandrow b { font-size: 14px; font-weight: 600; color: var(--navy); letter-spacing: .2px; }
+
+  .card { width: 100%; max-width: 460px; background: var(--panel); border-radius: 14px; box-shadow: var(--sh-pop); overflow: hidden; }
+  .head { padding: 26px 28px 20px; text-align: center; border-bottom: 1px solid var(--border-soft); }
+  .link { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 16px; }
+  .mark { width: 44px; height: 44px; border-radius: 11px; display: grid; place-items: center; box-shadow: var(--sh-card); }
+  .mark.client { background: var(--navy); color: #fff; font-weight: 650; font-size: 18px; }
+  .mark svg { width: 44px; height: 44px; }
+  .dots { display: flex; gap: 4px; }
+  .dots i { width: 4px; height: 4px; border-radius: 50%; background: var(--border-2); }
+  h1 { font-size: 17px; line-height: 1.35; font-weight: 600; color: var(--t1); margin: 0 0 6px; }
+  .sub { color: var(--t3); margin: 0; }
+  .who { margin-top: 14px; display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; border: 1px solid var(--border); border-radius: 99px; font-size: 12px; color: var(--t2); }
+  .avatar { width: 20px; height: 20px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-t); display: grid; place-items: center; font-size: 10px; font-weight: 650; }
+  .who a { color: var(--t3); text-decoration: none; margin-left: 2px; }
+  .who a:hover { color: var(--accent-t); text-decoration: underline; }
+
+  form { padding: 18px 28px 24px; }
+  .section { margin-bottom: 18px; }
+  .label { font-size: 11px; font-weight: 550; color: var(--t4); text-transform: uppercase; letter-spacing: .06em; margin: 0 0 8px; }
+  .list { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .opt { display: flex; gap: 12px; align-items: flex-start; padding: 11px 14px; cursor: pointer; transition: background .12s; }
+  .opt + .opt { border-top: 1px solid var(--border-soft); }
+  .opt:hover { background: var(--subtle); }
+  .opt[hidden] { display: none; }
+  .opt input { appearance: none; -webkit-appearance: none; flex: none; width: 16px; height: 16px; margin: 2px 0 0; border: 1.5px solid var(--border-2); border-radius: 4.5px; background: var(--panel); display: grid; place-items: center; cursor: pointer; transition: background .12s, border-color .12s; }
+  .opt input[type=radio] { border-radius: 50%; }
+  .opt input:checked { background: var(--accent); border-color: var(--accent); }
+  .opt input[type=checkbox]:checked::after { content: ''; width: 8px; height: 4.5px; border: 2px solid #fff; border-top: 0; border-right: 0; transform: translateY(-1px) rotate(-45deg); }
+  .opt input[type=radio]:checked::after { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #fff; }
+  .opt input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .opt .t { display: block; color: var(--t1); font-weight: 550; }
+  .opt .d { display: block; color: var(--t3); font-size: 12px; margin-top: 1px; }
+  .tag { display: inline-block; vertical-align: 1px; margin-left: 6px; padding: 0 7px; border-radius: 99px; font-size: 10.5px; font-weight: 600; background: var(--amber-soft); color: var(--amber-t); }
+
+  .apps { margin-top: 8px; }
+  .apps[hidden] { display: none; }
+  .search { width: 100%; height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: 7px; font: inherit; color: var(--t1); background: var(--panel); margin-bottom: 8px; }
+  .search:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--ring); }
+  .apps .list { max-height: 196px; overflow: auto; }
+  .apps .opt { padding: 8px 12px; }
+  .empty { padding: 12px 14px; color: var(--t3); }
+
+  .actions { display: flex; gap: 8px; margin-top: 22px; }
+  .btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 14px; border-radius: 8px; font: inherit; font-weight: 550; cursor: pointer; border: 0; transition: background .12s, border-color .12s; }
+  .btn-p { background: var(--accent); color: #fff; box-shadow: 0 1px 2px rgba(79, 70, 229, .3), inset 0 1px 0 rgba(255, 255, 255, .12); }
+  .btn-p:hover { background: var(--accent-h); }
+  .btn-s { background: var(--panel); color: var(--t1); border: 1px solid var(--border); box-shadow: var(--sh-card); }
+  .btn-s:hover { background: var(--bg); border-color: var(--border-2); }
+  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .fine { margin: 14px 0 0; text-align: center; color: var(--t4); font-size: 12px; }
+  .fine b { color: var(--t3); font-weight: 550; }
+  .error { margin: 16px 0 0; padding: 12px 14px; border-radius: 10px; background: var(--red-soft); color: var(--red-t); text-align: left; }
+  .foot { margin-top: 18px; color: var(--t4); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="brandrow">
+  <svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="9" fill="#4F46E5"/><path d="M8 8 L32 8 L8 32 L32 32" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+  <b>Zango</b>
+</div>
+
+<main class="card">
+{% if not error %}
+  <div class="head">
+    <div class="link" aria-hidden="true">
+      <div class="mark client">{{ client_initial }}</div>
+      <div class="dots"><i></i><i></i><i></i></div>
+      <div class="mark"><svg viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="#4F46E5"/><path d="M8 8 L32 8 L8 32 L32 32" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></div>
+    </div>
+    <h1>{{ client_name }} wants to build apps for you</h1>
+    <p class="sub">It will work in Agent Mode as you, with your access to apps.</p>
+    <div class="who">
+      <span class="avatar">{{ user_name|default:user_email|slice:":1"|upper }}</span>
+      <span>{{ user_email }}</span>
+      <a href="/auth/logout/">Not you?</a>
+    </div>
+  </div>
+
+  <form id="authorizationForm" method="post">
+    {% csrf_token %}
+    {% for field in form %}{% if field.is_hidden %}{{ field }}{% endif %}{% endfor %}
+
+    <div class="section">
+      <p class="label">It will be able to</p>
+      <div class="list">
+        {% for s in scope_rows %}
+        <label class="opt">
+          <input type="checkbox" name="granted" value="{{ s.value }}" checked id="scope-{{ forloop.counter }}">
+          <span>
+            <span class="t">{{ s.title }}{% if s.sensitive %}<span class="tag">Passwords</span>{% endif %}</span>
+            <span class="d">{{ s.detail }}</span>
+          </span>
+        </label>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="section">
+      <p class="label">On these apps</p>
+      <div class="list">
+        <label class="opt">
+          <input type="radio" name="limit_apps" value="" checked id="apps-all">
+          <span><span class="t">All my apps</span><span class="d">Every app you can open, plus the apps it creates.</span></span>
+        </label>
+        <label class="opt">
+          <input type="radio" name="limit_apps" value="on" id="apps-some">
+          <span><span class="t">Only apps I choose</span><span class="d">The apps you tick below, plus the apps it creates.</span></span>
+        </label>
+      </div>
+      <div class="apps" id="app-list" hidden>
+        {% if app_rows %}
+        <input class="search" type="search" id="app-search" placeholder="Search apps" aria-label="Search apps">
+        <div class="list" id="app-options">
+          {% for uuid, name in app_rows %}
+          <label class="opt" data-name="{{ name|lower }}">
+            <input type="checkbox" name="apps" value="{{ uuid }}" id="app-{{ forloop.counter }}">
+            <span class="t">{{ name }}</span>
+          </label>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="list"><div class="empty">You don't have any apps yet. It can still create new ones.</div></div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="actions">
+      <button type="submit" class="btn btn-s" id="deny">Cancel</button>
+      <button type="submit" class="btn btn-p" name="allow" value="Authorize" id="allow">Allow access</button>
+    </div>
+    <p class="fine">You'll go back to <b>{{ redirect_host }}</b>. Disconnect any time in Settings → Connected agents.</p>
+  </form>
+  <script>
+    (function () {
+      var list = document.getElementById('app-list');
+      document.getElementById('apps-all').addEventListener('change', function () { list.hidden = true; });
+      document.getElementById('apps-some').addEventListener('change', function () { list.hidden = false; });
+      var search = document.getElementById('app-search');
+      if (search) {
+        search.addEventListener('input', function () {
+          var q = search.value.trim().toLowerCase();
+          document.querySelectorAll('#app-options .opt').forEach(function (row) {
+            row.hidden = q && row.getAttribute('data-name').indexOf(q) === -1;
+          });
+        });
+      }
+    })();
+  </script>
+{% else %}
+  <div class="head">
+    <h1>This connection can't continue</h1>
+    <p class="sub">Go back to the app you came from and try connecting again.</p>
+    <p class="error">{{ error.error }}{% if error.description %}: {{ error.description }}{% endif %}</p>
+  </div>
+{% endif %}
+</main>
+<p class="foot">Zango Agent Mode</p>
+</body>
+</html>

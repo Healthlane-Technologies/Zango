@@ -202,3 +202,127 @@ class AgentScaffoldDocument(models.Model):
     class Meta:
         db_table = "agent_mode_scaffold_document"
         ordering = ["scaffold", "pk"]
+
+
+# ---------------------------------------------------------------------------
+# Agent Mode over MCP (public schema: a session starts before its app exists,
+# and the people and OAuth clients behind it live here too).
+# ---------------------------------------------------------------------------
+
+
+class McpSessionKind(models.TextChoices):
+    NEW_APP = "new_app", "New app"
+    CHANGE = "change", "Change to an existing app"
+
+
+class McpBuildSession(models.Model):
+    """One piece of work an MCP client drives, from the first ask to a live app.
+
+    Only links: the state is always read from the scaffold, requirement and
+    run it points at (``zango.apps.agent_mode.mcp.session``), never copied.
+    """
+
+    object_uuid = models.UUIDField(
+        default=uuid.uuid4, unique=True, db_index=True, editable=False
+    )
+    kind = models.CharField(
+        max_length=16, choices=McpSessionKind.choices, default=McpSessionKind.NEW_APP
+    )
+    user = models.ForeignKey(
+        "auth.User", on_delete=models.CASCADE, related_name="mcp_build_sessions"
+    )
+    client_id = models.CharField(max_length=100, db_index=True)
+    client_name = models.CharField(max_length=255, blank=True, default="")
+    scaffold = models.ForeignKey(
+        AgentAppScaffold,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="mcp_sessions",
+    )
+    app_uuid = models.UUIDField(null=True, blank=True, db_index=True)
+    requirement_uuid = models.UUIDField(null=True, blank=True)
+    run_uuid = models.UUIDField(null=True, blank=True)
+    title = models.CharField(max_length=255, blank=True, default="")
+    idempotency_key = models.CharField(max_length=128, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    modified_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "agent_mode_mcp_session"
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "client_id", "idempotency_key"],
+                condition=~models.Q(idempotency_key=""),
+                name="agent_mode_mcp_session_idempotent",
+            )
+        ]
+
+    def __str__(self):
+        return f"MCP session {self.object_uuid} ({self.kind})"
+
+
+class McpClientConsent(models.Model):
+    """What a person granted one OAuth client, beyond its scopes.
+
+    ``app_uuids`` empty means every app the person can open; otherwise only
+    these (plus apps the client itself creates). For a client-credentials
+    client, ``user`` is the service user the client acts as.
+    """
+
+    user = models.ForeignKey(
+        "auth.User", on_delete=models.CASCADE, related_name="mcp_consents"
+    )
+    client_id = models.CharField(max_length=100, db_index=True)
+    app_uuids = models.JSONField(default=list, blank=True)
+    scopes = models.CharField(max_length=255, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    modified_at = models.DateTimeField(auto_now=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "agent_mode_mcp_consent"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "client_id"], name="agent_mode_mcp_consent_unique"
+            )
+        ]
+
+
+class McpRegisteredClient(models.Model):
+    """How an OAuth client came to exist: self-registered (RFC 7591) or added by an admin."""
+
+    client_id = models.CharField(max_length=100, unique=True)
+    dynamic = models.BooleanField(default=False)
+    registered_from = models.CharField(max_length=64, blank=True, default="")
+    software = models.CharField(max_length=255, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "agent_mode_mcp_client"
+
+
+class McpAuditEntry(models.Model):
+    """One MCP tool call: who, through which client, on which app, and how it went."""
+
+    user = models.ForeignKey(
+        "auth.User",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="mcp_audit_entries",
+    )
+    client_id = models.CharField(max_length=100, blank=True, default="")
+    tool = models.CharField(max_length=64)
+    app_uuid = models.UUIDField(null=True, blank=True, db_index=True)
+    session_uuid = models.UUIDField(null=True, blank=True)
+    ok = models.BooleanField(default=True)
+    status = models.PositiveSmallIntegerField(default=200)
+    message = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        db_table = "agent_mode_mcp_audit"
+        ordering = ["-created_at"]
