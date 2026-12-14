@@ -1,0 +1,1 @@
+import{d as o}from"../console.1797242810872.min.js";function n(t,e=300){const[r,s]=o.useState(t);return o.useEffect(()=>{const u=setTimeout(()=>s(t),e);return()=>clearTimeout(u)},[t,e]),r}export{n as u};
