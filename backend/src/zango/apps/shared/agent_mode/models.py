@@ -161,6 +161,15 @@ class AgentAppScaffold(FullAuditMixin):
     celery_task_id = models.CharField(max_length=64, blank=True, default="")
     error_message = models.TextField(blank=True, default="")
     created_by_label = models.CharField(max_length=255, blank=True, default="")
+    # Who asked for the app. They are given access to it once it exists, so a
+    # regular member can open what they built (super admins see every app anyway).
+    created_by_user = models.ForeignKey(
+        "auth.User",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
 
     class Meta:
         db_table = "agent_mode_app_scaffold"

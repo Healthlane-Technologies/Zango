@@ -499,3 +499,39 @@ class ApiKeyTests(SimpleTestCase):
 
     def test_oauth_caller_is_not_an_api_key(self):
         self.assertFalse(caller().is_api_key)
+
+
+class CreatorAccessTests(SimpleTestCase):
+    """A new app is added to its creator's member record (not for super admins)."""
+
+    def _scaffold(self, platform_user):
+        user = SimpleNamespace(pk=7, platform_user=platform_user)
+        return SimpleNamespace(created_by_user=user if platform_user is not False else None)
+
+    def test_regular_member_gets_the_app(self):
+        from zango.apps.agent_mode.scaffold import _give_creator_access
+
+        apps = mock.Mock()
+        member = SimpleNamespace(is_superadmin=False, apps=apps)
+        app = SimpleNamespace(name="leave")
+        _give_creator_access(self._scaffold(member), app)
+        apps.add.assert_called_once_with(app)
+
+    def test_super_admin_is_left_alone(self):
+        from zango.apps.agent_mode.scaffold import _give_creator_access
+
+        apps = mock.Mock()
+        _give_creator_access(
+            self._scaffold(SimpleNamespace(is_superadmin=True, apps=apps)), SimpleNamespace(name="x")
+        )
+        apps.add.assert_not_called()
+
+    def test_no_creator_is_fine_and_a_failure_does_not_raise(self):
+        from zango.apps.agent_mode.scaffold import _give_creator_access
+
+        _give_creator_access(SimpleNamespace(created_by_user=None), SimpleNamespace(name="x"))
+        apps = mock.Mock()
+        apps.add.side_effect = RuntimeError("db down")
+        _give_creator_access(
+            self._scaffold(SimpleNamespace(is_superadmin=False, apps=apps)), SimpleNamespace(name="x")
+        )

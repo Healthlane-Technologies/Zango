@@ -49,8 +49,11 @@ export function MemberDrawer({
 		if (!name.trim()) e.name = 'Enter a name';
 		if (!EMAIL.test(email.trim())) e.email = 'Enter a valid email address';
 		if (!editing && !PASSWORD_RULE.test(password)) e.password = PASSWORD_HINT;
-		// The API ignores an empty list, so an existing member can't be left with none.
-		if (!member?.is_superadmin && apps.length === 0) e.apps = 'Pick at least one app';
+		// A new member may start with no apps (a service user for an agent gets access to what
+		// it builds). The API ignores an empty list on edit, so a member who already has apps
+		// can't be cleared to none here.
+		if (editing && !member.is_superadmin && member.apps.length > 0 && apps.length === 0)
+			e.apps = 'Pick at least one app';
 		return e;
 	};
 
@@ -119,7 +122,9 @@ export function MemberDrawer({
 					hint={
 						member?.is_superadmin
 							? 'Super admins can open every app regardless.'
-							: 'Apps this member can open and manage.'
+							: editing
+								? 'Apps this member can open and manage.'
+								: 'Apps this member can open and manage. Optional: apps they build with an agent are added automatically.'
 					}
 					error={errors.apps}
 				>

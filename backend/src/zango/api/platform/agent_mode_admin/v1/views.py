@@ -318,6 +318,7 @@ class AgentAppScaffoldCreateView(ZangoGenericPlatformAPIView):
                 app_name=request.data.get("app_name") or "",
                 documents=documents,
                 user_label=user_label_of(getattr(request, "user", None)),
+                user=getattr(request, "user", None),
             )
             return get_api_response(code in (200, 201), payload, code)
         except Exception as exc:  # noqa: BLE001

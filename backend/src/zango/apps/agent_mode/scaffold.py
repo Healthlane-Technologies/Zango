@@ -98,6 +98,24 @@ def app_creation_state(scaffold) -> tuple[str, str]:
     return (APP_READY, "") if tenant.status == "deployed" else (APP_PENDING, "")
 
 
+def _give_creator_access(scaffold, app) -> None:
+    """Add the new app to its creator's member record, so they can open it.
+
+    Super admins already see every app. A failure here must not fail the app.
+    """
+    user = scaffold.created_by_user
+    if user is None:
+        return
+    try:
+        platform_user = getattr(user, "platform_user", None)
+        if platform_user is not None and not platform_user.is_superadmin:
+            platform_user.apps.add(app)
+    except Exception:  # noqa: BLE001
+        logger.exception(
+            "agent_mode: could not give %s access to app '%s'", user.pk, app.name
+        )
+
+
 def launch_app(scaffold) -> None:
     """Name the app, then create it. Runs on the public schema.
 
@@ -235,6 +253,7 @@ def launch_app(scaffold) -> None:
             "modified_at",
         ]
     )
+    _give_creator_access(scaffold, app)
     logger.info(
         "agent_mode: scaffold %s launched app '%s' (%s)",
         scaffold.object_uuid,

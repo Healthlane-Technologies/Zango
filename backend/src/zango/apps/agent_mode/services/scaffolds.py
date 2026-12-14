@@ -18,6 +18,7 @@ def create_scaffold(
     app_name: str = "",
     documents: list,
     user_label: str = "",
+    user=None,
 ):
     """Take the one-line ask; naming and app creation happen on a worker."""
     from django.conf import settings as dj
@@ -107,6 +108,7 @@ def create_scaffold(
             "open" if getattr(dj, "AGENT_MODE_OPEN_PROTOTYPE", True) else "kit"
         ),
         created_by_label=user_label,
+        created_by_user=user if getattr(user, "pk", None) else None,
     )
     for doc in documents:
         AgentScaffoldDocument.objects.create(scaffold=scaffold, **doc.model_fields())

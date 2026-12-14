@@ -344,6 +344,7 @@ def create_app(ctx, args):
             app_name=str(args.get("app_name") or ""),
             documents=_documents(args.get("documents")),
             user_label=ctx.caller.label,
+            user=ctx.caller.user,
         )
     )
     scaffold = AgentAppScaffold.objects.get(object_uuid=payload["uuid"])
