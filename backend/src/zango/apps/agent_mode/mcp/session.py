@@ -181,6 +181,19 @@ def _last_assistant(requirement):
     )
 
 
+def _unanswered_questions(requirement) -> list:
+    """The analyst's questions the person has not answered yet, even mid-turn.
+
+    The analyst posts its questions (with a first draft) and then keeps working on
+    the screens for minutes. The questions are real the moment they are posted, so
+    they must not wait for the turn to finish.
+    """
+    last = requirement.messages.order_by("-seq").first()
+    if last is None or last.role != "assistant" or not last.is_question:
+        return []
+    return list(last.questions or [])
+
+
 def _clip(text: str) -> str:
     text = (text or "").strip()
     if len(text) <= MAX_MESSAGE_CHARS:
@@ -406,6 +419,7 @@ def describe(caller, session, request, *, since=None) -> dict:
         out["stage"] = stage
 
         if requirement.is_thinking:
+            waiting = _unanswered_questions(requirement)
             out.update(
                 next_action="wait",
                 message=(
@@ -414,6 +428,17 @@ def describe(caller, session, request, *, since=None) -> dict:
                 ),
                 retry_after_seconds=WAIT_ANALYST,
             )
+            if waiting:
+                # Show these to the person now; they can answer as soon as the
+                # analyst has finished its turn (a reply is refused until then).
+                out["questions"] = waiting
+                out["message"] = (
+                    "The analyst has questions for the person (see `questions`) and is "
+                    "still finishing the screens. Show the questions to them now, in "
+                    "full, and let them choose. Do not answer them yourself or make up "
+                    "your own questions. Answer with answer_questions once next_action "
+                    "says so (about a minute or two)."
+                )
             return out
 
         last = _last_assistant(requirement)

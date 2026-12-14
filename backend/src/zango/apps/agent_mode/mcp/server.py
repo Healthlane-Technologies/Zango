@@ -39,7 +39,9 @@ Work in a loop on one session:
    approve -> show your human the preview link, then approve_and_build;
    user_action -> do pending_actions, then continue_build;
    done -> the app is live: share app.url; get_test_credentials if allowed.
-Business decisions belong to your human: ask them rather than guess.
+Business decisions belong to your human: ask them rather than guess. If a
+result carries `questions`, even while next_action is wait, show them to your
+human right away and use their words; never invent questions or answer for them.
 
 A build takes a while (a new app about an hour). In a chat with a person,
 share the new progress milestones, check for at most about 3 minutes, then end

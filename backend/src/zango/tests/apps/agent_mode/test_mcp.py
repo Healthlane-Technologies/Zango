@@ -549,3 +549,27 @@ class StalePreviewTests(SimpleTestCase):
         from zango.apps.agent_mode.mcp.preview_links import STALE_BANNER, _with_banner
 
         self.assertTrue(_with_banner("<p>hi</p>").startswith(STALE_BANNER))
+
+
+class PendingQuestionsTests(SimpleTestCase):
+    """Questions the analyst posted must show even while it is still working."""
+
+    def _requirement(self, last):
+        messages = mock.Mock()
+        messages.order_by.return_value.first.return_value = last
+        return SimpleNamespace(messages=messages)
+
+    def test_unanswered_questions_are_returned(self):
+        from zango.apps.agent_mode.mcp.session import _unanswered_questions
+
+        last = SimpleNamespace(role="assistant", is_question=True, questions=[{"id": "q1"}])
+        self.assertEqual(_unanswered_questions(self._requirement(last)), [{"id": "q1"}])
+
+    def test_answered_or_plain_replies_return_nothing(self):
+        from zango.apps.agent_mode.mcp.session import _unanswered_questions
+
+        user_last = SimpleNamespace(role="user", is_question=False, questions=[])
+        prose = SimpleNamespace(role="assistant", is_question=False, questions=[])
+        self.assertEqual(_unanswered_questions(self._requirement(user_last)), [])
+        self.assertEqual(_unanswered_questions(self._requirement(prose)), [])
+        self.assertEqual(_unanswered_questions(self._requirement(None)), [])
