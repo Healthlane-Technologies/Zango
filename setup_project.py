@@ -1,7 +1,9 @@
 import argparse
 import os
+import secrets
 import shutil
 import signal
+import string
 import subprocess
 import sys
 import traceback
@@ -25,6 +27,26 @@ def load_necessary_files(project_dir, project_name, without_db):
     shutil.copy("deploy/prod.dockerfile", f"{project_dir}/prod.dockerfile")
     shutil.copy("deploy/init.sh", f"{project_dir}/init.sh")
     shutil.copy("deploy/start_flower.sh", f"{project_dir}/start_flower.sh")
+
+
+def generate_platform_user_password(length=18):
+    """
+    Returns a random password that satisfies the platform user password rule
+    (8-18 characters with at least one lowercase, uppercase, digit and special
+    character). Special characters are limited to ones that are safe unquoted
+    in the generated .env file, which is sourced by init.sh.
+    """
+    specials = "@%!"
+    alphabet = string.ascii_letters + string.digits + specials
+    while True:
+        password = "".join(secrets.choice(alphabet) for _ in range(length))
+        if (
+            any(c.islower() for c in password)
+            and any(c.isupper() for c in password)
+            and any(c.isdigit() for c in password)
+            and any(c in specials for c in password)
+        ):
+            return password
 
 
 def write_env_file(project_dir, args):
@@ -133,8 +155,8 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--platform_user_password",
-        default="Zango@123",
-        help="The platform user password",
+        default=None,
+        help="The platform user password (a random one is generated if omitted)",
     )
     parser.add_argument("--rebuild_core", action="store_true", default=False)
     parser.add_argument("--platform_domain_url", default="localhost")
@@ -147,7 +169,19 @@ if __name__ == "__main__":
             args.project_name = "zango_project"
         if args.rebuild_core:
             rebuild_core(args.project_dir)
+        password_generated = not args.platform_user_password
+        if password_generated:
+            args.platform_user_password = generate_platform_user_password()
         load_necessary_files(args.project_dir, args.project_name, args.without_db)
         write_env_file(args.project_dir, args)
+        if password_generated:
+            print(
+                "\nNo platform user password was given, so a random one was generated.\n"
+                "Store it securely now, it is not printed again:\n"
+                f"  Username: {args.platform_username}\n"
+                f"  Password: {args.platform_user_password}\n"
+                "It is used to create the platform user on first start "
+                f"(PLATFORM_USER_PASSWORD in {args.project_dir}/.env).\n"
+            )
     except Exception:
         traceback.print_exc()
