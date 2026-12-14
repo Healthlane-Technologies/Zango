@@ -2012,9 +2012,15 @@ def agent_app_scaffold(self, scaffold_uuid: str) -> dict:
     built by ``initialize_workspace``, which this task only kicks off — the
     panel polls for that separately, so no worker is held open for it.
     """
+    from django.db import connection
+
     from zango.apps.shared.agent_mode.models import AgentAppScaffold
 
     from .scaffold import launch_app
+
+    # A worker process is reused: an earlier task on an app can leave its
+    # connection on that app's schema, and creating a tenant needs public.
+    connection.set_schema_to_public()
 
     try:
         scaffold = AgentAppScaffold.objects.get(object_uuid=scaffold_uuid)

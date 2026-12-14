@@ -368,7 +368,13 @@ def describe(caller, session, request, *, since=None) -> dict:
             return out
 
         out["spec"] = _spec_summary(requirement)
-        out["preview"] = _preview(request, tenant, requirement, session)
+        # No link while the analyst is still writing: the prototype is about to
+        # change, and a link made now would be out of date by the time it is opened.
+        out["preview"] = (
+            None
+            if requirement.is_thinking
+            else _preview(request, tenant, requirement, session)
+        )
 
         run = None
         if requirement.status == RequirementStatus.APPROVED:
@@ -402,7 +408,10 @@ def describe(caller, session, request, *, since=None) -> dict:
         if requirement.is_thinking:
             out.update(
                 next_action="wait",
-                message="The analyst is working on it.",
+                message=(
+                    "The analyst is working on it. A preview link comes with the "
+                    "next update, once it has finished, so it opens the final design."
+                ),
                 retry_after_seconds=WAIT_ANALYST,
             )
             return out

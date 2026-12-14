@@ -63,6 +63,24 @@ def _page(status: int, title: str, body: str) -> HttpResponse:
     return response
 
 
+STALE_BANNER = (
+    "<div style=\"position:sticky;top:0;z-index:2147483647;background:#fef3c7;"
+    "color:#78350f;font:13px/1.4 system-ui,sans-serif;padding:8px 14px;"
+    "border-bottom:1px solid #fcd34d\">This preview was updated after the link was made. "
+    "You are seeing the latest design.</div>"
+)
+
+
+def _with_banner(html: str) -> str:
+    """Put the notice at the top of the page body (or the top of the page)."""
+    import re
+
+    match = re.search(r"<body[^>]*>", html, flags=re.IGNORECASE)
+    if match is None:
+        return STALE_BANNER + html
+    return html[: match.end()] + STALE_BANNER + html[match.end() :]
+
+
 def preview_view(request, token: str, *args, **kwargs):
     """GET /mcp/preview/<token>/ — the prototype, no login needed while the link is valid."""
     from zango.apps.agent_mode.models import AgentRequirement, AgentRequirementVersion
@@ -93,6 +111,7 @@ def preview_view(request, token: str, *args, **kwargs):
                     404, "Preview not found", "The requirement no longer exists."
                 )
             version = None
+            stale = False
             if not data.get("b") and data.get("h") != req.prototype_hash:
                 row = (
                     AgentRequirementVersion.objects.filter(
@@ -102,17 +121,26 @@ def preview_view(request, token: str, *args, **kwargs):
                     .first()
                 )
                 if row is None:
-                    return _page(
-                        410,
-                        "This preview has been updated",
-                        "The prototype changed since this link was made. Ask the agent for a new link.",
-                    )
-                version = row.version
+                    # The saved version is gone (the analyst kept revising). Show
+                    # the latest, and say so, rather than a dead link.
+                    stale = True
+                else:
+                    version = row.version
             code, page = render_prototype(
                 req, version=version, baseline=bool(data.get("b"))
             )
             if code != 200:
                 return _page(404, "Preview not available", page.get("message", ""))
+            if stale:
+                response = HttpResponse(
+                    _with_banner(page.html()), content_type="text/html; charset=utf-8"
+                )
+                prototype_headers(response, page.etag)
+                response["Cache-Control"] = "no-store"
+                del response["ETag"]  # the banner makes it differ from the plain page
+                response["X-Robots-Tag"] = "noindex, nofollow"
+                response["Referrer-Policy"] = "no-referrer"
+                return response
             if request.headers.get("If-None-Match") == page.etag:
                 return HttpResponse(status=304)
             response = HttpResponse(

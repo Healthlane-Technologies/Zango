@@ -535,3 +535,17 @@ class CreatorAccessTests(SimpleTestCase):
         _give_creator_access(
             self._scaffold(SimpleNamespace(is_superadmin=False, apps=apps)), SimpleNamespace(name="x")
         )
+
+
+class StalePreviewTests(SimpleTestCase):
+    def test_banner_goes_inside_the_body(self):
+        from zango.apps.agent_mode.mcp.preview_links import STALE_BANNER, _with_banner
+
+        out = _with_banner("<html><body class='x'><p>hi</p></body></html>")
+        self.assertIn("<body class='x'>" + STALE_BANNER, out)
+        self.assertTrue(out.endswith("<p>hi</p></body></html>"))
+
+    def test_banner_without_a_body_tag_goes_first(self):
+        from zango.apps.agent_mode.mcp.preview_links import STALE_BANNER, _with_banner
+
+        self.assertTrue(_with_banner("<p>hi</p>").startswith(STALE_BANNER))
