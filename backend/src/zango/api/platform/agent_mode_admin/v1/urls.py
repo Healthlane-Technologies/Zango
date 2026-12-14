@@ -1,6 +1,9 @@
 from django.urls import path
 
 from .mcp_views import (
+    McpApiKeyDetailView,
+    McpApiKeyRotateView,
+    McpApiKeysView,
     McpActivityView,
     McpClientDetailView,
     McpClientsView,
@@ -35,5 +38,8 @@ urlpatterns = [
     path("mcp/connections/<str:client_id>/", McpConnectionDetailView.as_view()),
     path("mcp/clients/", McpClientsView.as_view()),
     path("mcp/clients/<str:client_id>/", McpClientDetailView.as_view()),
+    path("mcp/api-keys/", McpApiKeysView.as_view()),
+    path("mcp/api-keys/<uuid:key_id>/", McpApiKeyDetailView.as_view()),
+    path("mcp/api-keys/<uuid:key_id>/rotate/", McpApiKeyRotateView.as_view()),
     path("mcp/activity/", McpActivityView.as_view()),
 ]

@@ -3,14 +3,20 @@ import { useState } from 'react';
 import { useApiMutation } from '@/api/hooks';
 
 import {
+	createApiKey,
 	disconnectClient,
 	mcpKeys,
 	removeClient,
+	revokeApiKey,
+	rotateApiKey,
+	useMcpApiKeys,
 	useMcpActivity,
 	useMcpClients,
 	useMcpConnections,
 	useMcpStatus,
 	type McpActivity,
+	type McpApiKey,
+	type McpAppMode,
 	type McpClient,
 	type McpConnection,
 } from '@/api/mcp';
@@ -24,11 +30,17 @@ import {
 	Card,
 	CardBody,
 	CardHeader,
+	Checkbox,
 	CodeBlock,
 	ConfirmModal,
 	EmptyState,
 	ErrorState,
+	Field,
+	FieldGroup,
 	Icon,
+	Input,
+	Modal,
+	Select,
 	Table,
 	toast,
 	type Column,
@@ -266,6 +278,319 @@ function ClientsCard() {
 	);
 }
 
+const APP_MODE_LABELS: Record<McpAppMode, string> = {
+	own: 'Only apps it creates',
+	selected: 'Apps it creates + selected apps',
+	all: 'Every app its user can open',
+};
+
+function CreateKeyModal({
+	open,
+	onOpenChange,
+	scopes,
+	onCreated,
+}: {
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+	scopes: { value: string; label: string }[];
+	onCreated: (secret: string, name: string) => void;
+}) {
+	const options = useMcpApiKeys(open);
+	const [name, setName] = useState('');
+	const [user, setUser] = useState('');
+	const [mode, setMode] = useState<McpAppMode>('own');
+	const [apps, setApps] = useState<string[]>([]);
+	const [picked, setPicked] = useState<string[] | null>(null);
+	const [days, setDays] = useState('');
+
+	const chosenScopes = picked ?? scopes.map((s) => s.value);
+	const toggle = (list: string[], v: string) =>
+		list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
+
+	const create = useApiMutation({
+		fn: () =>
+			createApiKey({
+				name: name.trim(),
+				service_user: user,
+				scopes: chosenScopes,
+				app_mode: mode,
+				app_uuids: mode === 'selected' ? apps : [],
+				expires_in_days: days ? Number(days) : undefined,
+			}),
+		invalidate: [mcpKeys.apiKeys],
+		onSuccess: (r) => {
+			onCreated(r.secret, r.key.name);
+			setName('');
+			setUser('');
+			setMode('own');
+			setApps([]);
+			setPicked(null);
+			setDays('');
+			onOpenChange(false);
+		},
+	});
+	const ready =
+		!!name.trim() &&
+		!!user &&
+		chosenScopes.length > 0 &&
+		(mode !== 'selected' || apps.length > 0) &&
+		(!days || Number(days) > 0);
+
+	return (
+		<Modal
+			open={open}
+			onOpenChange={onOpenChange}
+			large
+			title="Create an API key"
+			subtitle="For a Slack bot or another server-side agent. The key acts as the user you pick."
+			footer={
+				<>
+					<Button onClick={() => onOpenChange(false)} disabled={create.isPending}>
+						Cancel
+					</Button>
+					<Button
+						variant="primary"
+						icon="plus"
+						disabled={!ready}
+						loading={create.isPending}
+						onClick={() => create.mutate()}
+					>
+						Create key
+					</Button>
+				</>
+			}
+		>
+			<div className="grid gap-4">
+				<Field label="Name">
+					{(p) => (
+						<Input
+							{...p}
+							autoFocus
+							value={name}
+							placeholder="e.g. Slack bot"
+							onChange={(e) => setName(e.target.value)}
+						/>
+					)}
+				</Field>
+				<Field
+					label="Acts as"
+					hint="Use a dedicated service user, not a person or a super admin: it decides what the key can open."
+				>
+					{(p) => (
+						<Select {...p} value={user} onChange={(e) => setUser(e.target.value)}>
+							<option value="">Choose a platform user…</option>
+							{options.data?.service_users.map((u) => (
+								<option key={u.email} value={u.email}>
+									{u.email}
+									{u.is_superadmin ? ' (super admin)' : ''}
+								</option>
+							))}
+						</Select>
+					)}
+				</Field>
+				<FieldGroup label="Which apps can it see?">
+					<Select value={mode} onChange={(e) => setMode(e.target.value as McpAppMode)}>
+						{(Object.keys(APP_MODE_LABELS) as McpAppMode[]).map((m) => (
+							<option key={m} value={m}>
+								{APP_MODE_LABELS[m]}
+							</option>
+						))}
+					</Select>
+					{mode === 'selected' && (
+						<div className="mt-2 max-h-40 overflow-auto rounded-md border border-border p-2">
+							{options.data?.apps.map((a) => (
+								<Checkbox
+									key={a.uuid}
+									label={a.name}
+									checked={apps.includes(a.uuid)}
+									onChange={() => setApps(toggle(apps, a.uuid))}
+								/>
+							))}
+						</div>
+					)}
+					{mode === 'all' && (
+						<Banner>
+							<Icon name="alert" /> It can see and change every app that user can open, including ones other
+							agents built.
+						</Banner>
+					)}
+				</FieldGroup>
+				<FieldGroup label="What may it do?">
+					{scopes.map((s) => (
+						<Checkbox
+							key={s.value}
+							label={<span className="mono">{s.value}</span>}
+							hint={s.label}
+							checked={chosenScopes.includes(s.value)}
+							onChange={() => setPicked(toggle(chosenScopes, s.value))}
+						/>
+					))}
+				</FieldGroup>
+				<Field label="Expires after (days)" hint="Leave empty for a key that doesn't expire.">
+					{(p) => (
+						<Input
+							{...p}
+							type="number"
+							min={1}
+							value={days}
+							onChange={(e) => setDays(e.target.value)}
+						/>
+					)}
+				</Field>
+			</div>
+		</Modal>
+	);
+}
+
+function ApiKeysCard({ scopes }: { scopes: { value: string; label: string }[] }) {
+	const keys = useMcpApiKeys(true);
+	const [creating, setCreating] = useState(false);
+	const [revealed, setRevealed] = useState<{ secret: string; name: string } | null>(null);
+	const [revoking, setRevoking] = useState<McpApiKey | null>(null);
+	const revoke = useApiMutation({
+		fn: (k: McpApiKey) => revokeApiKey(k.id),
+		invalidate: [mcpKeys.apiKeys],
+		success: (_r, k) => `${k.name} revoked`,
+		onSuccess: () => setRevoking(null),
+	});
+	const rotate = useApiMutation({
+		fn: (k: McpApiKey) => rotateApiKey(k.id),
+		invalidate: [mcpKeys.apiKeys],
+		onSuccess: (r) => setRevealed({ secret: r.secret, name: r.key.name }),
+	});
+
+	const columns: Column<McpApiKey>[] = [
+		{
+			key: 'name',
+			header: 'Key',
+			cell: (k) => (
+				<div className="min-w-0">
+					<b className="block text-t1">{k.name}</b>
+					<small className="mono text-t3">{k.key_hint}</small>
+				</div>
+			),
+		},
+		{
+			key: 'user',
+			header: 'Acts as',
+			cell: (k) => <span className="break-all">{k.service_user}</span>,
+		},
+		{
+			key: 'apps',
+			header: 'Apps',
+			cell: (k) => (
+				<div>
+					<span className="block">{APP_MODE_LABELS[k.app_mode]}</span>
+					{k.apps.length > 0 && <small className="text-t3">{k.apps.map((a) => a.name).join(', ')}</small>}
+				</div>
+			),
+		},
+		{
+			key: 'state',
+			header: 'Status',
+			cell: (k) => (
+				<div>
+					<Badge tone={k.state === 'active' ? 'green' : 'gray'} dot={k.state === 'active'}>
+						{k.state}
+					</Badge>
+					{k.expires_at && k.state === 'active' && (
+						<small className="block text-t3">expires {formatDateTime(k.expires_at)}</small>
+					)}
+				</div>
+			),
+		},
+		{
+			key: 'used',
+			header: 'Last used',
+			cell: (k) =>
+				k.last_used_at ? (
+					<span title={formatDateTime(k.last_used_at)}>{timeAgo(k.last_used_at)}</span>
+				) : (
+					<span className="text-t3">Never</span>
+				),
+		},
+		{
+			key: 'actions',
+			header: '',
+			align: 'right',
+			cell: (k) =>
+				k.state === 'revoked' ? null : (
+					<div className="flex justify-end gap-1.5">
+						<Button size="sm" loading={rotate.isPending && rotate.variables?.id === k.id} onClick={() => rotate.mutate(k)}>
+							Rotate
+						</Button>
+						<Button size="sm" variant="danger" onClick={() => setRevoking(k)}>
+							Revoke
+						</Button>
+					</div>
+				),
+		},
+	];
+
+	return (
+		<div className="space-y-2">
+			<div className="flex items-center justify-between">
+				<h3 className="font-semibold text-t1">API keys</h3>
+				<Button size="sm" variant="primary" icon="plus" onClick={() => setCreating(true)}>
+					Create key
+				</Button>
+			</div>
+			<p className="text-t3">
+				For agents with no person behind them, such as a Slack bot. Send the key as{' '}
+				<code className="mono">Authorization: Bearer zk_…</code> to the address above.
+			</p>
+			<Table
+				columns={columns}
+				rows={keys.data?.keys}
+				rowKey={(k) => k.id}
+				loading={keys.isLoading}
+				error={keys.error}
+				onRetry={() => keys.refetch()}
+				empty={<EmptyState title="No API keys">Create one for a bot that should build apps on its own.</EmptyState>}
+			/>
+			<CreateKeyModal
+				open={creating}
+				onOpenChange={setCreating}
+				scopes={scopes}
+				onCreated={(secret, name) => setRevealed({ secret, name })}
+			/>
+			<Modal
+				open={!!revealed}
+				onOpenChange={(o) => !o && setRevealed(null)}
+				title={`Copy the key for ${revealed?.name ?? ''}`}
+				subtitle="This is the only time the full key is shown."
+				footer={<Button variant="primary" onClick={() => setRevealed(null)}>Done</Button>}
+			>
+				<div className="space-y-3">
+					<div className="flex items-center gap-2">
+						<code className="mono min-w-0 flex-1 break-all rounded-md border border-border bg-bg px-2 py-1.5 text-[12px] text-t1">
+							{revealed?.secret}
+						</code>
+						<Button size="sm" icon="copy" onClick={() => revealed && copy(revealed.secret)}>
+							Copy
+						</Button>
+					</div>
+					<p className="text-t3">
+						Keep it in the bot's secret store, never in a prompt or a channel. If it leaks, revoke it
+						here. A rotated key's old version keeps working until you revoke it.
+					</p>
+				</div>
+			</Modal>
+			<ConfirmModal
+				open={!!revoking}
+				onOpenChange={(o) => !o && setRevoking(null)}
+				title={`Revoke ${revoking?.name ?? ''}?`}
+				confirmLabel="Revoke key"
+				danger
+				loading={revoke.isPending}
+				onConfirm={() => revoking && revoke.mutate(revoking)}
+			>
+				Anything using this key stops working right away. Apps it built stay as they are.
+			</ConfirmModal>
+		</div>
+	);
+}
+
 function ActivityCard({ everyone }: { everyone: boolean }) {
 	const activity = useMcpActivity();
 	const columns: Column<McpActivity>[] = [
@@ -338,6 +663,7 @@ export function ConnectedAgentsTab() {
 			)}
 			{s.enabled && <HowToConnect url={s.endpoint_url} />}
 			<ConnectionsCard />
+			{s.is_superadmin && <ApiKeysCard scopes={s.scopes} />}
 			{s.is_superadmin && <ClientsCard />}
 			<ActivityCard everyone={s.is_superadmin} />
 		</div>

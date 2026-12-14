@@ -124,6 +124,16 @@ Register once: `manage.py agent_mode_mcp_client register --name "Slack bot" --re
 bot exchanges code + secret at `/oauth/token/` → stores access + refresh tokens per Slack user (encrypted) →
 calls `/mcp` as that person. Access tokens last 1 h; refresh rotates (save the new refresh token every time).
 
+## API keys (branch `feat/agent-mode-mcp-api-keys`)
+Static keys for non-human clients (a Slack bot, another agent), next to OAuth. `Authorization: Bearer zk_…` is
+checked first in `mcp/auth.py`; anything else goes the OAuth way. Both give the same `McpCaller`.
+- `McpApiKey` (public schema, migration `0008_mcp_api_key`): SHA-256 of the key only, hint, service user, scopes,
+  `app_mode` (`own` default / `selected` / `all`), expiry, revoked_at, last_used_at. `client_id` = `apikey_<uuid hex>`,
+  so "apps created by this key" reuses `access.py`; a key's sessions are filtered by that client id too.
+- `mcp/apikeys.py` create/find/allowlist; admin APIs `mcp/api-keys/` (list, create, revoke, rotate; super admins).
+- Console: Settings → Connected agents → API keys (create modal, show-once secret, rotate, revoke).
+- Not done: rebuild of the served console bundle; node_modules were absent so the UI is not type-checked yet.
+
 ## Follow-ups (not started)
 - Webhooks for server agents (signed POST on questions / spec ready / milestone / needs a person / done).
 - MCP badge on the app's Agent page.

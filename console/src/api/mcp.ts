@@ -51,7 +51,41 @@ export interface McpActivity {
 	session_id: string | null;
 }
 
+export type McpAppMode = 'own' | 'selected' | 'all';
+
+export interface McpApiKey {
+	id: string;
+	name: string;
+	/** Start and end of the key; the full value is only shown once, at creation. */
+	key_hint: string;
+	state: 'active' | 'expired' | 'revoked';
+	service_user: string;
+	scopes: string[];
+	app_mode: McpAppMode;
+	apps: { uuid: string; name: string }[];
+	expires_at: string | null;
+	created_at: string | null;
+	created_by: string;
+	last_used_at: string | null;
+}
+
+export interface McpApiKeysData {
+	keys: McpApiKey[];
+	service_users: { email: string; name: string; is_superadmin: boolean }[];
+	apps: { uuid: string; name: string }[];
+}
+
+export interface NewApiKey {
+	name: string;
+	service_user: string;
+	scopes: string[];
+	app_mode: McpAppMode;
+	app_uuids: string[];
+	expires_in_days?: number;
+}
+
 export const mcpKeys = {
+	apiKeys: ['mcp', 'api-keys'] as const,
 	status: ['mcp', 'status'] as const,
 	connections: ['mcp', 'connections'] as const,
 	clients: ['mcp', 'clients'] as const,
@@ -95,3 +129,21 @@ export const disconnectClient = (clientId: string) =>
 
 export const removeClient = (clientId: string) =>
 	api<{ removed: string }>(`${BASE}/clients/${encodeURIComponent(clientId)}/`, 'DELETE');
+
+export function useMcpApiKeys(enabled: boolean) {
+	return useQuery({
+		queryKey: mcpKeys.apiKeys,
+		queryFn: () => api<McpApiKeysData>(`${BASE}/api-keys/`),
+		enabled,
+	});
+}
+
+/** The full key is in `secret`, and this is the only time it is returned. */
+export const createApiKey = (input: NewApiKey) =>
+	api<{ key: McpApiKey; secret: string }>(`${BASE}/api-keys/`, 'POST', input);
+
+export const rotateApiKey = (id: string) =>
+	api<{ key: McpApiKey; secret: string }>(`${BASE}/api-keys/${id}/rotate/`, 'POST');
+
+export const revokeApiKey = (id: string) =>
+	api<{ revoked: string }>(`${BASE}/api-keys/${id}/`, 'DELETE');

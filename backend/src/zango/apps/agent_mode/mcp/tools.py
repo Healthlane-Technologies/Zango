@@ -418,6 +418,9 @@ def list_sessions(ctx, args):
     from zango.apps.shared.agent_mode.models import McpBuildSession
 
     qs = McpBuildSession.objects.filter(user=ctx.caller.user)
+    if ctx.caller.is_api_key:
+        # Keys can share a service user; each sees only its own sessions.
+        qs = qs.filter(client_id=ctx.caller.client_id)
     if args.get("app_id"):
         tenant = tenant_for(ctx.caller, args["app_id"])
         qs = qs.filter(app_uuid=tenant.uuid)

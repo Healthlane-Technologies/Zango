@@ -414,3 +414,88 @@ class PollingGuidanceTests(SimpleTestCase):
 
     def test_build_status_accepts_since(self):
         self.assertIn("since", REGISTRY["get_build_status"].listing()["inputSchema"]["properties"])
+
+
+class ApiKeyTests(SimpleTestCase):
+    """Static keys for bots: lookup, the app allowlist per mode, and the auth path."""
+
+    def _key(self, **kw):
+        import uuid
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        base = dict(
+            object_uuid=uuid.uuid4(),
+            name="Slack bot",
+            scopes="apps:read apps:create",
+            app_mode="own",
+            app_uuids=[],
+            expires_at=None,
+            is_revoked=False,
+            user=SimpleNamespace(
+                is_active=True,
+                email="svc@x.y",
+                platform_user=SimpleNamespace(is_active=True, is_superadmin=False),
+            ),
+        )
+        base.update(kw)
+        key = SimpleNamespace(**base)
+        key.client_id = f"apikey_{key.object_uuid.hex}"
+        return key
+
+    def test_only_zk_tokens_are_treated_as_keys(self):
+        from zango.apps.agent_mode.mcp import apikeys
+
+        self.assertTrue(apikeys.looks_like_key("zk_abc"))
+        self.assertFalse(apikeys.looks_like_key("eyJhbGciOi"))
+
+    def test_hash_is_stable_and_not_the_key(self):
+        from zango.apps.agent_mode.mcp import apikeys
+
+        self.assertEqual(apikeys.hash_key("zk_a"), apikeys.hash_key("zk_a"))
+        self.assertNotIn("zk_a", apikeys.hash_key("zk_a"))
+
+    def test_allowlist_per_mode(self):
+        from zango.apps.agent_mode.mcp import apikeys
+
+        # own: an explicit empty list (not None, which would mean "everything")
+        self.assertEqual(apikeys.allowed_apps_for(self._key(app_mode="own")), [])
+        self.assertEqual(
+            apikeys.allowed_apps_for(self._key(app_mode="selected", app_uuids=["a", "b"])),
+            ["a", "b"],
+        )
+        self.assertIsNone(apikeys.allowed_apps_for(self._key(app_mode="all")))
+
+    def test_valid_key_becomes_a_caller_with_its_scopes_and_client_id(self):
+        from zango.apps.agent_mode.mcp import auth
+
+        key = self._key()
+        request = RequestFactory().post("/mcp", HTTP_AUTHORIZATION="Bearer zk_secret")
+        with mock.patch.object(auth.apikeys, "find_key", return_value=key), mock.patch.object(
+            auth.apikeys, "touch"
+        ):
+            who = auth.authenticate(request)
+        self.assertEqual(who.client_id, key.client_id)
+        self.assertTrue(who.is_api_key)
+        self.assertEqual(who.scopes, {"apps:read", "apps:create"})
+        self.assertEqual(who.allowed_apps, [])
+
+    def test_unknown_revoked_or_expired_key_is_not_a_caller(self):
+        from zango.apps.agent_mode.mcp import auth
+
+        request = RequestFactory().post("/mcp", HTTP_AUTHORIZATION="Bearer zk_nope")
+        with mock.patch.object(auth.apikeys, "find_key", return_value=None):
+            self.assertIsNone(auth.authenticate(request))
+
+    def test_inactive_service_user_is_not_a_caller(self):
+        from zango.apps.agent_mode.mcp import auth
+
+        key = self._key()
+        key.user.is_active = False
+        request = RequestFactory().post("/mcp", HTTP_AUTHORIZATION="Bearer zk_x")
+        with mock.patch.object(auth.apikeys, "find_key", return_value=key):
+            self.assertIsNone(auth.authenticate(request))
+
+    def test_oauth_caller_is_not_an_api_key(self):
+        self.assertFalse(caller().is_api_key)

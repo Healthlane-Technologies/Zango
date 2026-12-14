@@ -66,6 +66,8 @@ def get_session(caller, session_id):
         .filter(object_uuid=key, user=caller.user)
         .first()
     )
+    if session is not None and caller.is_api_key and session.client_id != caller.client_id:
+        session = None  # another key's session, same service user
     if session is None:
         raise ToolError(f"No session with id {session_id}.")
     if session.app_uuid and caller.allowed_apps is not None:

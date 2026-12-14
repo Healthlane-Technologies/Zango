@@ -326,3 +326,58 @@ class McpAuditEntry(models.Model):
     class Meta:
         db_table = "agent_mode_mcp_audit"
         ordering = ["-created_at"]
+
+
+class McpApiKeyAppMode(models.TextChoices):
+    OWN = "own", "Only apps created with this key"
+    SELECTED = "selected", "Apps created with this key, plus selected apps"
+    ALL = "all", "Every app its service user can open"
+
+
+class McpApiKey(models.Model):
+    """A static key for a non-human MCP client (a Slack bot, another agent).
+
+    The key acts as ``user``, a dedicated service user, and is only ever stored
+    as a hash: the full value is shown once, when an admin creates it.
+    ``client_id`` is what the key looks like to the rest of MCP (sessions,
+    audit, the app allowlist), so "apps created by this key" needs no new code.
+    """
+
+    PREFIX = "zk_"
+
+    object_uuid = models.UUIDField(
+        default=uuid.uuid4, unique=True, db_index=True, editable=False
+    )
+    name = models.CharField(max_length=120)
+    key_hash = models.CharField(max_length=64, unique=True)
+    key_hint = models.CharField(max_length=16, help_text="Start and end, for display.")
+    user = models.ForeignKey(
+        "auth.User", on_delete=models.CASCADE, related_name="mcp_api_keys"
+    )
+    scopes = models.CharField(max_length=255, blank=True, default="")
+    app_mode = models.CharField(
+        max_length=16,
+        choices=McpApiKeyAppMode.choices,
+        default=McpApiKeyAppMode.OWN,
+    )
+    app_uuids = models.JSONField(default=list, blank=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    created_by_label = models.CharField(max_length=255, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "agent_mode_mcp_api_key"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"API key {self.name} ({self.key_hint})"
+
+    @property
+    def client_id(self) -> str:
+        return f"apikey_{self.object_uuid.hex}"
+
+    @property
+    def is_revoked(self) -> bool:
+        return self.revoked_at is not None

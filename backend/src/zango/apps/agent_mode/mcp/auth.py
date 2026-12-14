@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from django.http import JsonResponse
 from django.utils import timezone
 
-from . import config
+from . import apikeys, config
 
 
 log = logging.getLogger(__name__)
@@ -29,6 +29,10 @@ class McpCaller:
     # None: every app the person can open. A list: only these (plus apps this
     # client created through MCP).
     allowed_apps: list | None = None
+
+    @property
+    def is_api_key(self) -> bool:
+        return self.client_id.startswith("apikey_")
 
     @property
     def platform_user(self):
@@ -49,8 +53,12 @@ class McpCaller:
 
 def authenticate(request) -> McpCaller | None:
     """The caller behind ``Authorization: Bearer …``, or None if there is no valid one."""
-    if not (request.headers.get("Authorization") or "").lower().startswith("bearer "):
+    header = request.headers.get("Authorization") or ""
+    if not header.lower().startswith("bearer "):
         return None
+    bearer = header[7:].strip()
+    if apikeys.looks_like_key(bearer):
+        return _authenticate_key(bearer)
     from oauth2_provider.oauth2_backends import get_oauthlib_core
 
     try:
@@ -87,6 +95,24 @@ def authenticate(request) -> McpCaller | None:
         allowed_apps=[str(a) for a in consent.app_uuids]
         if consent is not None and consent.app_uuids
         else None,
+    )
+
+
+def _authenticate_key(raw: str) -> McpCaller | None:
+    """An API key: acts as its service user, limited to its scopes and app mode."""
+    key = apikeys.find_key(raw)
+    if key is None or not key.user.is_active:
+        return None
+    platform_user = getattr(key.user, "platform_user", None)
+    if platform_user is None or not platform_user.is_active:
+        return None
+    apikeys.touch(key)
+    return McpCaller(
+        user=key.user,
+        client_id=key.client_id,
+        client_name=key.name,
+        scopes=set(key.scopes.split()),
+        allowed_apps=apikeys.allowed_apps_for(key),
     )
 
 
