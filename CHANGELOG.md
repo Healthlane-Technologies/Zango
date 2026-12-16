@@ -5,6 +5,41 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0b9] - 2026-09-03
+
+### Fixed
+
+* Restrict CORS to each tenant's own registered domains instead of reflecting any origin, keeping the static allow-list additive [(#613)](https://github.com/Healthlane-Technologies/Zango/pull/613)
+* Reject `TRACE` requests and hide the nginx version banner in the deploy config [(#613)](https://github.com/Healthlane-Technologies/Zango/pull/613)
+
+## [1.2.0b8] - 2026-08-07
+
+### Added
+
+* Include SAML NameID in the `user_not_found` ACS token to aid SSO login debugging [(#610)](https://github.com/Healthlane-Technologies/Zango/pull/610)
+
+### Fixed
+
+* Pin ruff version to 0.6.9 for deterministic CI [(#611)](https://github.com/Healthlane-Technologies/Zango/pull/611)
+
+## [1.2.0b7] - 2026-07-22
+
+### Added
+
+* App suspension — block traffic + background tasks [(#605)](https://github.com/Healthlane-Technologies/Zango/pull/605)
+* App- and role-level session (idle) timeout configuration [(#607)](https://github.com/Healthlane-Technologies/Zango/pull/607)
+
+## [1.2.0b6] - 2026-07-02
+
+### Added
+
+* App- and role-level auth token TTL configuration [(#601)](https://github.com/Healthlane-Technologies/Zango/pull/601)
+* Raise code execution timeout upper bound from 300s to 24h [(#602)](https://github.com/Healthlane-Technologies/Zango/pull/602)
+
+### Fixed
+
+* Dispatch code execution task after transaction commit + alias workspace imports [(#600)](https://github.com/Healthlane-Technologies/Zango/pull/600)
+
 ## [1.2.0b5] - 2026-06-18
 
 ### Fixed

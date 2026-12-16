@@ -91,6 +91,10 @@ TENANT_DOMAIN_MODEL = "tenancy.Domain"
 
 MIDDLEWARE = [
     "zango.middleware.tenant.ZangoTenantMainMiddleware",
+    # Must stay directly below ZangoTenantMainMiddleware: the
+    # check_request_enabled receiver resolves request.tenant, and it must
+    # still run before any middleware that can short-circuit a response.
+    "corsheaders.middleware.CorsMiddleware",
     # 'zango.middleware.context_middleware.SimpleContextMiddleware',
     # 'zango.middleware.tenant_url_switch.url_switch_middleware',
     # 'django_tenants.middleware.main.TenantMainMiddleware',
@@ -105,13 +109,11 @@ MIDDLEWARE = [
     "zango.middleware.token.TokenMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
-    "session_security.middleware.SessionSecurityMiddleware",
+    "zango.middleware.session_security.SessionSecurityMiddleware",
     "zango.middleware.request.UserRoleAndAppObjectAssignmentMiddleware",
     # 'zango.middleware.middleware.SetUserRoleMiddleWare',
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
-    "django.middleware.common.CommonMiddleware",
-    "corsheaders.middleware.CorsMiddleware",
     "debug_toolbar.middleware.DebugToolbarMiddleware",
     "zango.middleware.tenant.TimezoneMiddleware",
     "zango.apps.auditlogs.middleware.AuditlogMiddleware",
@@ -244,14 +246,29 @@ PACKAGE_BUCKET_NAME = "zelthy3-packages"
 
 # Session Security
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+# Platform-default idle timeout (seconds), used when an app/role does not
+# override it via Auth Config (session_policy.session_warn_after /
+# session_expire_after). Resolution: zango.core.utils.get_app_session_timeout.
+# Enforced by zango.middleware.session_security.SessionSecurityMiddleware
+# (logout) and surfaced to clients by zango/templates/session_security/all.html
+# (legacy apps) and appbuilder's AppInitializeAPI (React apps).
 SESSION_SECURITY_WARN_AFTER = 1700
 SESSION_SECURITY_EXPIRE_AFTER = 1800
 
 # List of url names that should be ignored by the session security middleware.
 # For example the request of history_sidebar is made without user intervention,
 # as such it should not be used to update the user’s last activity datetime.
+#
+# Anything the UI polls on a timer MUST be listed here: a background request
+# resets the "last activity" timestamp, so the user can never go idle and the
+# warning / auto-logout never fire. celery-status is polled continuously by the
+# app panel, which is why the panel never used to time out.
+#
+# Note: the URL must have a name= in its urlconf for this to work, and
+# session_security snapshots this list at import -- a restart is required.
 SESSION_SECURITY_PASSIVE_URL_NAMES = [
     "history_sidebar",
+    "celery-status",
 ]
 
 AXES_BEHIND_REVERSE_PROXY = True
@@ -351,6 +368,8 @@ def setup_settings(settings, BASE_DIR):
             list,
             ["http://localhost:1443", "http://localhost:8000"],
         ),
+        CORS_ALLOWED_ORIGIN_REGEXES=(list, []),
+        CORS_ALLOW_ALL_ORIGINS=(bool, False),
         CSRF_TRUSTED_ORIGINS=(list, ["http://localhost:1443", "http://localhost:8000"]),
         AXES_BEHIND_REVERSE_PROXY=(bool, False),
         AXES_FAILURE_LIMIT=(int, 6),
@@ -444,12 +463,27 @@ def setup_settings(settings, BASE_DIR):
         }
     }
 
-    settings.CORS_ORIGIN_ALLOW_ALL = True
-    settings.CORS_ALLOW_ALL_ORIGINS = True
+    # Origins are not blanket-allowed. A request is permitted when EITHER the
+    # Origin is in the static allow-list below, OR the check_request_enabled
+    # receiver in zango.apps.shared.tenancy.signals recognises it as one of the
+    # requesting tenant's own registered domains.
+    #
+    # Local development stays blanket-allow so a dev setup needs no CORS config
+    # at all; every other environment uses the tenant-aware check unless
+    # CORS_ALLOW_ALL_ORIGINS is explicitly turned on.
+    settings.CORS_ALLOW_ALL_ORIGINS = (
+        env("CORS_ALLOW_ALL_ORIGINS") or settings.ENV == "dev"
+    )
+    settings.CORS_ORIGIN_ALLOW_ALL = settings.CORS_ALLOW_ALL_ORIGINS
     settings.CORS_ALLOW_CREDENTIALS = True
-    settings.CORS_ORIGIN_WHITELIST = env(
+    # Static allow-list: platform-level and embed origins that are not tied to a
+    # single tenant. Never add "null" here - sandboxed iframes and file:// pages
+    # send it, and combined with credentials that reopens the hole.
+    settings.CORS_ALLOWED_ORIGINS = env(
         "CORS_ORIGIN_WHITELIST"
     )  # Change according to domain configured
+    settings.CORS_ORIGIN_WHITELIST = settings.CORS_ALLOWED_ORIGINS
+    settings.CORS_ALLOWED_ORIGIN_REGEXES = env("CORS_ALLOWED_ORIGIN_REGEXES")
     settings.CSRF_TRUSTED_ORIGINS = env(
         "CSRF_TRUSTED_ORIGINS"
     )  # Change according to domain configured
