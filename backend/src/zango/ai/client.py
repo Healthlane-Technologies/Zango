@@ -11,7 +11,7 @@ App developers interact with this, not the raw provider.
 import logging
 import time
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from typing import Iterator, Optional
 
 from zango.ai.exceptions import (
@@ -22,7 +22,13 @@ from zango.ai.exceptions import (
     RateLimitExceeded,
     ZangoAIError,
 )
-from zango.ai.providers.base import LLMMessage, LLMResponse, LLMStreamChunk, LLMToolDef
+from zango.ai.providers.base import (
+    LLMMessage,
+    LLMResponse,
+    LLMStreamChunk,
+    LLMToolDef,
+    LLMUsage,
+)
 
 
 logger = logging.getLogger("zango.ai")
@@ -56,37 +62,30 @@ class ProviderClient:
     def _compute_cost(self, usage, model: str) -> float:
         """Compute invocation cost, preferring per-model DB rate overrides.
 
-        A pure DB read (no network) — the AWS live pricing refresh task keeps the
-        ``AppLLMProviderModel`` override rows warm out of band. If a row carries
-        override rates they win; otherwise we fall back to the provider's own
-        ``compute_cost`` (static ``supported_models`` rates → 0.0).
-
-        Bedrock model IDs may arrive with a cross-region geography prefix
-        (``us.`` / ``eu.`` / ``apac.`` / ``global.``); override rows are keyed by
-        the bare ID, so we strip it before the lookup.
+        A pure DB read (no network): for Bedrock, the pricing refresh task keeps
+        the override rates warm out of band. Anything without an override falls
+        back to the provider's own ``compute_cost``, per direction, so a model
+        with only one override rate never has its other side recorded as free.
         """
-        bare = model
-        for prefix in ("us.", "eu.", "apac.", "global."):
-            if bare.startswith(prefix):
-                bare = bare[len(prefix) :]
-                break
+        client = self._get_client()
+        row = self._app_provider.enabled_models.filter(model_id=model).first()
+        input_rate = row.input_cost_per_mtok_override if row else None
+        output_rate = row.output_cost_per_mtok_override if row else None
+        if input_rate is None and output_rate is None:
+            return client.compute_cost(usage, model)
 
-        override = (
-            self._app_provider.enabled_models.filter(model_id=bare)
-            .exclude(
-                input_cost_per_mtok_override__isnull=True,
-                output_cost_per_mtok_override__isnull=True,
-            )
-            .first()
-        )
-        if override is not None:
-            input_rate = float(override.input_cost_per_mtok_override or 0)
-            output_rate = float(override.output_cost_per_mtok_override or 0)
-            input_cost = (usage.input_tokens / 1_000_000) * input_rate
-            output_cost = (usage.output_tokens / 1_000_000) * output_rate
-            return round(input_cost + output_cost, 6)
+        if input_rate is None:
+            input_cost = client.compute_cost(replace(usage, output_tokens=0), model)
+        else:
+            input_cost = usage.input_tokens / 1_000_000 * float(input_rate)
 
-        return self._get_client().compute_cost(usage, model)
+        if output_rate is None:
+            output_only = LLMUsage(input_tokens=0, output_tokens=usage.output_tokens)
+            output_cost = client.compute_cost(output_only, model)
+        else:
+            output_cost = usage.output_tokens / 1_000_000 * float(output_rate)
+
+        return round(input_cost + output_cost, 6)
 
     def _check_model_enabled(self, model: str):
         """Check if the requested model is enabled for this provider."""

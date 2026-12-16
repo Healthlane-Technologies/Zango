@@ -131,63 +131,56 @@ def update_tool_usage_stats():
 
 
 @shared_task(name="zango.ai.refresh_bedrock_pricing")
-def refresh_bedrock_pricing(provider_id=None):
-    """Refresh AWS Bedrock cost rates from the live Price List API.
+def refresh_bedrock_pricing(provider_id=None, schema_name=None):
+    """Refresh AWS Bedrock cost rates from the public AWS price list.
 
-    Runs off the request path (daily beat + on provider create/validate). The
-    public price list is fetched **once** using the platform-level
-    ``settings.AWS_*`` credentials, then fanned out to every tenant's enabled
-    Bedrock providers by writing ``AppLLMProviderModel`` override rows.
+    Runs off the request path (daily beat + on provider create/validate). Each
+    region's price list is fetched at most once per run, and only for regions
+    that a provider uses. Rates are written to the existing
+    ``AppLLMProviderModel`` rows; no rows are created.
 
-    Rows whose ``pricing_source`` is ``"manual"`` (an admin-set enterprise rate)
-    are never overwritten. If the pricing API is unavailable or the credentials
-    lack ``pricing:GetProducts``, ``fetch_bedrock_rates`` returns ``{}`` and this
-    task exits without writing anything.
+    Admin-set rates are never overwritten. If the price list is unavailable,
+    existing rates are left as they are.
 
     Args:
-        provider_id: When given, only that provider is refreshed (used by the
-            create/validate trigger). The fetch itself is still global.
+        provider_id: Refresh only this provider. IDs are per tenant, so pass
+            ``schema_name`` with it.
+        schema_name: Refresh only this tenant.
     """
     from django_tenants.utils import schema_context
 
-    from django.utils import timezone
-
-    from zango.ai.bedrock_pricing import fetch_bedrock_rates
     from zango.apps.shared.tenancy.models import TenantModel
 
-    # 1. Fetch once — global, settings creds, tenant-independent.
-    rates_by_region = fetch_bedrock_rates()
-    if not rates_by_region:
-        logger.info(
-            "[refresh_bedrock_pricing] no live rates available "
-            "(missing/unauthorised AWS credentials or empty price list) — nothing written."
-        )
-        return
+    tenants = TenantModel.objects.exclude(schema_name="public")
+    if schema_name is not None:
+        tenants = tenants.filter(schema_name=schema_name)
 
-    now = timezone.now()
+    rates_by_region = {}
     updated = 0
-
-    # 2. Fan out across tenant schemas.
-    for tenant in TenantModel.objects.exclude(schema_name="public"):
+    for tenant in tenants:
         try:
             with schema_context(tenant.schema_name):
-                updated += _apply_rates_for_tenant(rates_by_region, now, provider_id)
+                updated += _refresh_tenant_bedrock_rates(rates_by_region, provider_id)
         except Exception as e:
+            # Keep going: one bad tenant should not abort the whole refresh.
             logger.error(
                 f"[refresh_bedrock_pricing] tenant {tenant.schema_name} failed: {e}"
             )
-            # Keep going — one bad tenant should not abort the whole refresh.
 
     logger.info(f"[refresh_bedrock_pricing] updated {updated} model rate row(s).")
+    return updated
 
 
-def _apply_rates_for_tenant(rates_by_region, now, provider_id=None):
-    """Write fetched rates onto AppLLMProviderModel rows for one tenant schema.
+def _refresh_tenant_bedrock_rates(rates_by_region, provider_id=None):
+    """Write live rates onto the current tenant's Bedrock model rows.
 
-    Returns the number of rows updated. Only touches Bedrock providers, only
-    models we have a rate for, and never overwrites a ``manual`` override.
+    ``rates_by_region`` is a cache shared across tenants, filled on demand.
+    Returns the number of rows updated.
     """
-    from zango.apps.ai.models.provider import AppLLMProvider, AppLLMProviderModel
+    from django.utils import timezone
+
+    from zango.ai.bedrock_pricing import fetch_region_rates, find_model_rates
+    from zango.apps.ai.models.provider import AppLLMProvider
 
     providers = AppLLMProvider.objects.filter(provider_slug="bedrock", is_enabled=True)
     if provider_id is not None:
@@ -195,32 +188,28 @@ def _apply_rates_for_tenant(rates_by_region, now, provider_id=None):
 
     updated = 0
     for provider in providers:
-        region = provider._decrypt_config().get("aws_region", "us-east-1")
-        region_rates = rates_by_region.get(region)
+        region = provider._decrypt_config().get("aws_region") or "us-east-1"
+        if region not in rates_by_region:
+            rates_by_region[region] = fetch_region_rates(region)
+        region_rates = rates_by_region[region]
         if not region_rates:
             continue
 
-        for bare_id, rate in region_rates.items():
-            input_rate = rate.get("input_per_mtok")
-            output_rate = rate.get("output_per_mtok")
-            if input_rate is None and output_rate is None:
+        unpriced = []
+        for row in provider.enabled_models.all():
+            if row.has_manual_rates:
+                continue
+            rates = find_model_rates(row.model_id, region_rates)
+            if not rates:
+                unpriced.append(row.model_id)
                 continue
 
-            row, _ = AppLLMProviderModel.objects.get_or_create(
-                provider=provider,
-                model_id=bare_id,
-                defaults={"display_name": bare_id},
-            )
-            # Never clobber an admin-set enterprise rate.
-            if row.pricing_source == AppLLMProviderModel.PRICING_SOURCE_MANUAL:
-                continue
-
-            if input_rate is not None:
-                row.input_cost_per_mtok_override = input_rate
-            if output_rate is not None:
-                row.output_cost_per_mtok_override = output_rate
-            row.pricing_source = AppLLMProviderModel.PRICING_SOURCE_AWS_LIVE
-            row.rates_updated_at = now
+            # A missing direction is cleared, not kept: cost calculation then
+            # falls back to the provider's static rate for that direction.
+            row.input_cost_per_mtok_override = rates.get("input")
+            row.output_cost_per_mtok_override = rates.get("output")
+            row.pricing_source = row.PRICING_SOURCE_AWS_LIVE
+            row.rates_updated_at = timezone.now()
             row.save(
                 update_fields=[
                     "input_cost_per_mtok_override",
@@ -230,5 +219,11 @@ def _apply_rates_for_tenant(rates_by_region, now, provider_id=None):
                 ]
             )
             updated += 1
+
+        if unpriced:
+            logger.info(
+                f"[refresh_bedrock_pricing] no {region} price for: "
+                f"{', '.join(sorted(unpriced))}"
+            )
 
     return updated

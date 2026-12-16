@@ -6,6 +6,7 @@ Authentication: Session auth (platform admin user).
 
 import json
 
+from loguru import logger
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 
 from django.db import connection, models, transaction
@@ -94,18 +95,26 @@ def _classify_fetch_error(message: str) -> str:
 def _trigger_bedrock_pricing_refresh(provider):
     """Fire-and-forget: refresh live Bedrock pricing for a just-saved provider.
 
-    Enqueued (never run inline) so the slow AWS Price List fetch stays off the
-    request path. No-op for non-Bedrock providers. A broker/enqueue failure is
-    swallowed — pricing will still refresh on the daily beat.
+    Enqueued after commit, because requests run in a transaction and the worker
+    must be able to see the provider. No-op for non-Bedrock providers. An enqueue
+    failure is only logged: pricing still refreshes on the daily beat.
     """
-    if getattr(provider, "provider_slug", None) != "bedrock":
+    if provider.provider_slug != "bedrock":
         return
-    try:
-        from zango.ai.tasks import refresh_bedrock_pricing
 
-        refresh_bedrock_pricing.delay(provider_id=provider.id)
-    except Exception:
-        pass
+    from zango.ai.tasks import refresh_bedrock_pricing
+
+    provider_id, schema_name = provider.id, connection.schema_name
+
+    def _enqueue():
+        try:
+            refresh_bedrock_pricing.delay(
+                provider_id=provider_id, schema_name=schema_name
+            )
+        except Exception as e:
+            logger.warning(f"Could not enqueue Bedrock pricing refresh: {e}")
+
+    transaction.on_commit(_enqueue)
 
 
 @method_decorator(set_app_schema_path, name="dispatch")

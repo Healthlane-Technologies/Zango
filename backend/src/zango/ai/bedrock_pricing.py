@@ -1,274 +1,217 @@
 """
-AWS Bedrock live pricing via the AWS Price List API (``pricing:GetProducts``).
+AWS Bedrock on-demand token pricing from the public AWS price list files.
 
-This module is used **only by the off-request pricing refresh task**
-(``zango.ai.tasks.refresh_bedrock_pricing``) — never on the LLM request path.
-It fetches the public on-demand price list once, parses per-token input/output
-rates, and matches them to the bare model IDs in
-``BedrockProvider.supported_models``.
+Used **only by the off-request refresh task**
+(``zango.ai.tasks.refresh_bedrock_pricing``), never on the LLM request path.
 
-Credentials come exclusively from the platform-level Django settings
-(``settings.AWS_ACCESS_KEY_ID`` / ``settings.AWS_SECRET_ACCESS_KEY``) — that is
-where ``pricing:GetProducts`` access is granted. Provider-config AWS keys are
-used to *invoke* Bedrock but are deliberately not used for pricing.
+AWS publishes the Price List as static JSON, one file per service and region,
+with no authentication. That is the same data ``pricing:GetProducts`` returns,
+without needing AWS credentials or IAM permissions.
 
-The Price List API endpoint exists only in ``us-east-1`` and ``ap-south-1``,
-independent of the Bedrock run region. The run region is used as a *filter*
-(via the price list ``location`` attribute), not as the API endpoint.
+Things about that data which the parsing below depends on:
 
-Every function degrades gracefully: any missing credential, permission error,
-or API failure results in an empty result rather than a raised exception, so the
-caller (a Celery task) simply writes nothing and known models keep their static
-fallback rates.
+- Bedrock pricing spans two services. ``AmazonBedrockFoundationModels`` has the
+  marketplace models (current Claude, Cohere...), ``AmazonBedrock`` the rest
+  (Nova, Llama, Mistral...).
+- Rows name models for humans ("Claude Sonnet 4.5", "Nova Pro") and carry no
+  Bedrock model ID, so names are normalised before comparing.
+- Units vary per row ("1K tokens", "1M tokens").
+- One model has many rows: batch, flex, priority, cache, reserved, long-context,
+  latency-optimised... Only the standard on-demand rows apply to our calls, so
+  those are allow-listed and everything else is ignored.
+- "Global" cross-region inference can be cheaper than regional inference.
+
+Failures degrade to "no rates": the caller writes nothing and models keep the
+rates they already have.
 """
 
-import json
+import re
+
+from decimal import Decimal, InvalidOperation
+
+import requests
 
 from loguru import logger
 
-from django.conf import settings
 
+PRICE_LIST_URL = (
+    "https://pricing.us-east-1.amazonaws.com"
+    "/offers/v1.0/aws/{service}/current/{region}/index.json"
+)
+# When both services list a model, the first one wins.
+PRICE_LIST_SERVICES = ("AmazonBedrockFoundationModels", "AmazonBedrock")
+REQUEST_TIMEOUT_SECONDS = 60
 
-# Pricing API endpoints (the only two regions that host the Price List API).
-PRICING_ENDPOINT_REGION = "us-east-1"
-PRICING_ENDPOINT_REGION_FALLBACK = "ap-south-1"
+GEOGRAPHY_PREFIXES = ("us.", "eu.", "apac.", "global.")
 
-# Bedrock run region → human-readable "location" attribute used by the price
-# list. Covers every region offered in BedrockProvider.config_fields.aws_region.
-REGION_TO_LOCATION = {
-    "us-east-1": "US East (N. Virginia)",
-    "us-east-2": "US East (Ohio)",
-    "us-west-2": "US West (Oregon)",
-    "eu-west-1": "Europe (Ireland)",
-    "eu-west-3": "Europe (Paris)",
-    "eu-central-1": "Europe (Frankfurt)",
-    "ap-northeast-1": "Asia Pacific (Tokyo)",
-    "ap-south-1": "Asia Pacific (Mumbai)",
-    "ap-southeast-1": "Asia Pacific (Singapore)",
-    "ap-southeast-2": "Asia Pacific (Sydney)",
-    "ca-central-1": "Canada (Central)",
-    "sa-east-1": "South America (Sao Paulo)",
+REGIONAL = "regional"
+GLOBAL = "global"
+
+# Multiplier from the listed unit to a price per million tokens.
+_UNIT_TO_MTOK = {"1k tokens": 1000, "1m tokens": 1}
+
+# Standard on-demand usage types. Patterns are anchored at the end so variants
+# ("-batch", "_Global_Batch", "-flex", "_long_ctx_standard"...) do not match.
+_USAGETYPE_PATTERNS = (
+    # USE1-MP:USE1_InputTokenCount-Units, ..._OutputTokenCount_Global-Units
+    re.compile(
+        r"^[A-Z0-9]+-MP:[A-Z0-9]+_(?P<direction>input|output)TokenCount"
+        r"(?P<global>_Global)?-Units$",
+        re.IGNORECASE,
+    ),
+    # USE1-MP:USE1_input_tokens_standard-Units, ..._output_tokens_global_standard-Units
+    re.compile(
+        r"^[A-Z0-9]+-MP:[A-Z0-9]+_(?P<direction>input|output)_tokens"
+        r"(?P<global>_global)?_standard-Units$",
+        re.IGNORECASE,
+    ),
+    # USE1-NovaPro-input-tokens, USE1-Nova2.0Lite-output-tokens-cross-region-global
+    re.compile(
+        r"^[A-Z0-9]+-(?P<stem>.+?)-(?P<direction>input|output)-tokens"
+        r"(?P<global>-cross-region-global)?$",
+        re.IGNORECASE,
+    ),
+)
+# Same shape as the standard rows, but not text tokens on the Converse endpoint.
+_IGNORED_STEM = re.compile(r"mantle|speech|audio|image|video|latency", re.IGNORECASE)
+
+# Model IDs whose AWS display name cannot be derived from the ID.
+# Keys are model IDs without geography prefix; values are AWS names.
+_NAME_ALIASES = {
+    "amazon.nova-2-lite-v1:0": "Nova 2.0 Lite",
+    "amazon.nova-2-pro-v1:0": "Nova 2.0 Pro",
+    "deepseek.v3-v1:0": "DeepSeek V3.1",
+    "mistral.mistral-large-2402-v1:0": "Mistral Large",
+    "mistral.voxtral-small-24b-2507": "Voxtral Small 1.0",
+    "nvidia.nemotron-nano-12b-v2": "NVIDIA Nemotron Nano 2 VL",
 }
 
 
-def _get_settings_credentials():
-    """Return (access_key, secret_key) from platform settings, or (None, None).
-
-    Pricing uses the platform-level keys only — that is where
-    ``pricing:GetProducts`` is granted.
-    """
-    access_key = getattr(settings, "AWS_ACCESS_KEY_ID", "") or ""
-    secret_key = getattr(settings, "AWS_SECRET_ACCESS_KEY", "") or ""
-    if not access_key or not secret_key:
-        return None, None
-    return access_key, secret_key
-
-
-def _build_pricing_client(access_key, secret_key):
-    """Build a boto3 ``pricing`` client, trying both endpoint regions."""
-    import boto3
-
-    for endpoint_region in (PRICING_ENDPOINT_REGION, PRICING_ENDPOINT_REGION_FALLBACK):
-        try:
-            return boto3.client(
-                "pricing",
-                aws_access_key_id=access_key,
-                aws_secret_access_key=secret_key,
-                region_name=endpoint_region,
-            )
-        except Exception as e:  # pragma: no cover - region/SDK edge cases
-            logger.debug(
-                f"[bedrock_pricing] pricing client {endpoint_region} failed: {e}"
-            )
-    return None
+def strip_geography_prefix(model_id: str) -> str:
+    """``apac.amazon.nova-pro-v1:0`` → ``amazon.nova-pro-v1:0``."""
+    for prefix in GEOGRAPHY_PREFIXES:
+        if model_id.startswith(prefix):
+            return model_id[len(prefix) :]
+    return model_id
 
 
 def _normalize(text: str) -> str:
-    """Lowercase and strip separators for tolerant token matching."""
-    return "".join(c for c in text.lower() if c.isalnum())
+    """Reduce a name to comparable characters, dropping tuning suffixes."""
+    text = re.sub(r"\(amazon bedrock edition\)", "", text.lower())
+    text = re.sub(r"[-\s](instruct|it)\b", "", text)
+    return re.sub(r"[^a-z0-9]", "", text)
 
 
-def _model_match_tokens(bare_id: str) -> list[str]:
-    """Identifying tokens for a bare model ID, used to match a price-list row.
+def _model_id_names(model_id: str) -> list[str]:
+    """Normalised names a model ID may be listed under, most specific first."""
+    bare = strip_geography_prefix(model_id)
+    if bare in _NAME_ALIASES:
+        return [_normalize(_NAME_ALIASES[bare])]
 
-    e.g. ``anthropic.claude-sonnet-4-5-20250929-v1:0`` →
-    ``["claudesonnet45", "20250929"]`` — a distinctive family+version token and
-    the version date. A row matches only if *all* returned tokens appear in it,
-    which keeps matching conservative (no accidental cross-version matches).
-    """
-    # Drop the vendor prefix ("anthropic.", "amazon.", ...) and the ":0" suffix.
-    core = bare_id.split(".", 1)[-1].split(":", 1)[0]
-    tokens = []
-
-    # A date-like segment (8 digits) is the strongest disambiguator when present.
-    import re
-
-    date_match = re.search(r"\d{8}", core)
-    if date_match:
-        tokens.append(date_match.group(0))
-        # Everything before the date, normalised (e.g. "claude-sonnet-4-5-").
-        family = core[: date_match.start()]
-    else:
-        family = core
-
-    fam_norm = _normalize(family)
-    if fam_norm:
-        tokens.append(fam_norm)
-    return tokens
+    vendor, _, stem = bare.partition(".")
+    # Drop the revision: "-v1:0", "-v0:2", "-1:0", "-v1". Keep v2 and above,
+    # which AWS treats as a distinct model ("Claude 3.5 Sonnet v2").
+    stem = re.sub(r":\d+$", "", stem)
+    stem = re.sub(r"-(v[01]|1)$", "", stem)
+    # Drop the release date: "-20250929".
+    stem = re.sub(r"-20\d{6}(?=-|$)", "", stem)
+    return [_normalize(stem), _normalize(f"{vendor}.{stem}")]
 
 
-def _row_matches_model(row_blob: str, tokens: list[str]) -> bool:
-    """True if every identifying token appears in the normalised price-list row."""
-    if not tokens:
-        return False
-    return all(tok in row_blob for tok in tokens)
-
-
-def _parse_price_dimension(dim: dict) -> float | None:
-    """Extract a USD price-per-unit from a priceDimension, or None."""
-    price_per_unit = (dim.get("pricePerUnit") or {}).get("USD")
-    if price_per_unit is None:
-        return None
-    try:
-        return float(price_per_unit)
-    except (TypeError, ValueError):
-        return None
-
-
-def _classify_usagetype(usagetype: str, description: str) -> str | None:
-    """Classify a price row as 'input' or 'output' tokens, or None if neither.
-
-    Bedrock price rows encode direction in the usagetype (e.g. containing
-    "Input-Tokens" / "Output-Tokens") and/or the human description. We check both.
-    Cache-token rows are intentionally ignored (out of scope).
-    """
-    blob = f"{usagetype} {description}".lower()
-    if "cache" in blob:
-        return None
-    if "input" in blob:
-        return "input"
-    if "output" in blob:
-        return "output"
+def _parse_usagetype(usagetype: str):
+    """Return ``(direction, scope, stem)`` for a standard on-demand row, or None."""
+    for pattern in _USAGETYPE_PATTERNS:
+        match = pattern.match(usagetype)
+        if not match:
+            continue
+        groups = match.groupdict()
+        stem = groups.get("stem") or ""
+        if _IGNORED_STEM.search(stem):
+            return None
+        scope = GLOBAL if groups["global"] else REGIONAL
+        return groups["direction"].lower(), scope, stem
     return None
 
 
-def fetch_bedrock_rates(regions=None, supported_models=None) -> dict:
-    """Fetch live on-demand Bedrock token rates from the AWS Price List API.
-
-    Returns ``{region: {bare_model_id: {"input_per_mtok": float,
-    "output_per_mtok": float}}}``. Returns ``{}`` if credentials are missing,
-    access is denied, or the API is otherwise unavailable — the caller then
-    writes nothing and models keep their static fallback rates.
-
-    Rates are normalised to price-per-million-tokens (AWS lists per-token USD).
-    Only regions with an entry in ``REGION_TO_LOCATION`` are queried; by default
-    all of them are.
-    """
-    access_key, secret_key = _get_settings_credentials()
-    if not access_key:
-        logger.info(
-            "[bedrock_pricing] settings.AWS_ACCESS_KEY_ID/SECRET not set — "
-            "skipping live pricing (models use static fallback rates)."
-        )
-        return {}
-
-    if supported_models is None:
-        from zango.ai.providers.bedrock import BedrockProvider
-
-        supported_models = BedrockProvider.supported_models
-
-    if regions is None:
-        regions = list(REGION_TO_LOCATION.keys())
-
+def _price_per_mtok(dimension: dict):
+    """Price per million tokens as a Decimal, or None if it cannot be derived."""
+    multiplier = _UNIT_TO_MTOK.get((dimension.get("unit") or "").lower())
+    if multiplier is None:
+        return None
     try:
-        import boto3  # noqa: F401
-    except ImportError:
-        logger.warning("[bedrock_pricing] boto3 not installed — skipping live pricing.")
-        return {}
+        price = Decimal((dimension.get("pricePerUnit") or {})["USD"])
+    except (KeyError, TypeError, InvalidOperation):
+        return None
+    # AWS lists some not-really-free rows at 0; never treat those as a rate.
+    return price * multiplier if price > 0 else None
 
-    client = _build_pricing_client(access_key, secret_key)
-    if client is None:
-        return {}
 
-    # Pre-compute match tokens once per model.
-    model_tokens = {m["id"]: _model_match_tokens(m["id"]) for m in supported_models}
+def parse_price_list(price_list: dict) -> dict:
+    """Parse one price list file.
 
-    result: dict = {}
-    for region in regions:
-        location = REGION_TO_LOCATION.get(region)
-        if not location:
+    Returns ``{name: {scope: {"input": Decimal, "output": Decimal}}}`` where
+    ``name`` is normalised and ``scope`` is ``"regional"`` or ``"global"``. If a
+    name has conflicting prices for the same direction, that price is dropped
+    rather than guessed.
+    """
+    on_demand = (price_list.get("terms") or {}).get("OnDemand") or {}
+    found: dict = {}
+
+    for sku, product in (price_list.get("products") or {}).items():
+        attributes = product.get("attributes") or {}
+        parsed = _parse_usagetype(attributes.get("usagetype") or "")
+        if parsed is None:
             continue
-        rates = _fetch_region_rates(client, location, model_tokens)
-        if rates:
-            result[region] = rates
+        direction, scope, stem = parsed
 
-    return result
+        display_name = attributes.get("model") or attributes.get("servicename") or ""
+        names = {_normalize(display_name), _normalize(stem)} - {""}
+
+        for term in (on_demand.get(sku) or {}).values():
+            for dimension in (term.get("priceDimensions") or {}).values():
+                price = _price_per_mtok(dimension)
+                if price is None:
+                    continue
+                for name in names:
+                    found.setdefault((name, scope, direction), set()).add(price)
+
+    rates: dict = {}
+    for (name, scope, direction), prices in found.items():
+        if len(prices) == 1:
+            rates.setdefault(name, {}).setdefault(scope, {})[direction] = prices.pop()
+    return rates
 
 
-def _fetch_region_rates(client, location: str, model_tokens: dict) -> dict:
-    """Fetch and parse on-demand rates for a single location.
+def fetch_region_rates(region: str) -> dict:
+    """Fetch and parse the rates for one region. Returns ``{}`` if unavailable."""
+    rates: dict = {}
+    for service in PRICE_LIST_SERVICES:
+        url = PRICE_LIST_URL.format(service=service, region=region)
+        try:
+            response = requests.get(url, timeout=REQUEST_TIMEOUT_SECONDS)
+            response.raise_for_status()
+            parsed = parse_price_list(response.json())
+        except (requests.RequestException, ValueError) as e:
+            logger.warning(
+                f"[bedrock_pricing] could not fetch {service} for {region}: {e}"
+            )
+            continue
+        for name, scopes in parsed.items():
+            rates.setdefault(name, scopes)
+    return rates
 
-    Returns ``{bare_model_id: {"input_per_mtok", "output_per_mtok"}}`` for models
-    that had at least one recognised price dimension.
+
+def find_model_rates(model_id: str, region_rates: dict):
+    """Return ``{"input": Decimal, "output": Decimal}`` for a model ID, or None.
+
+    Either key may be absent. ``global.`` IDs use global prices and all others
+    regional prices. If AWS lists only the other scope, that is used: it is a
+    close approximation, whereas no rate at all would record the call as free.
     """
-    filters = [
-        {"Type": "TERM_MATCH", "Field": "ServiceCode", "Value": "AmazonBedrock"},
-        {"Type": "TERM_MATCH", "Field": "location", "Value": location},
-    ]
-
-    # bare_id -> {"input_per_mtok": x, "output_per_mtok": y}
-    region_rates: dict = {}
-
-    try:
-        paginator = client.get_paginator("get_products")
-        pages = paginator.paginate(
-            ServiceCode="AmazonBedrock",
-            Filters=filters,
-            FormatVersion="aws_v1",
-        )
-        for page in pages:
-            for raw in page.get("PriceList", []):
-                _parse_product(raw, model_tokens, region_rates)
-    except Exception as e:
-        # AccessDenied / throttling / region issue — degrade to no rates.
-        logger.warning(f"[bedrock_pricing] get_products failed for {location!r}: {e}")
-        return {}
-
-    return region_rates
-
-
-def _parse_product(raw: str, model_tokens: dict, region_rates: dict) -> None:
-    """Parse one PriceList product JSON string, updating ``region_rates`` in place."""
-    try:
-        product = json.loads(raw)
-    except (TypeError, ValueError):
-        return
-
-    attrs = product.get("product", {}).get("attributes", {})
-    # Only on-demand inference rows carry token pricing; skip everything else fast.
-    usagetype = attrs.get("usagetype", "")
-    row_blob = _normalize(json.dumps(attrs))
-
-    # Find which supported model (if any) this row prices.
-    matched_id = None
-    for bare_id, tokens in model_tokens.items():
-        if _row_matches_model(row_blob, tokens):
-            matched_id = bare_id
-            break
-    if matched_id is None:
-        return
-
-    terms = product.get("terms", {}).get("OnDemand", {})
-    for term in terms.values():
-        for dim in (term.get("priceDimensions") or {}).values():
-            price = _parse_price_dimension(dim)
-            if price is None:
-                continue
-            direction = _classify_usagetype(usagetype, dim.get("description", ""))
-            if direction is None:
-                continue
-            per_mtok = price * 1_000_000
-            entry = region_rates.setdefault(matched_id, {})
-            key = "input_per_mtok" if direction == "input" else "output_per_mtok"
-            # First recognised value wins; on-demand rows shouldn't conflict.
-            entry.setdefault(key, round(per_mtok, 6))
+    is_global = model_id.startswith("global.")
+    preferred, other = (GLOBAL, REGIONAL) if is_global else (REGIONAL, GLOBAL)
+    for name in _model_id_names(model_id):
+        scopes = region_rates.get(name)
+        if scopes:
+            return scopes.get(preferred) or scopes.get(other)
+    return None

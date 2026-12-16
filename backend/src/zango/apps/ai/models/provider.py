@@ -261,3 +261,17 @@ class AppLLMProviderModel(FullAuditMixin):
 
     def __str__(self):
         return f"{self.provider.name} / {self.display_name}"
+
+    @property
+    def has_manual_rates(self) -> bool:
+        """True if the cost overrides were set by an admin.
+
+        Overrides without a recorded source predate ``pricing_source`` or were
+        written directly, so they count as manual too.
+        """
+        if self.pricing_source == self.PRICING_SOURCE_AWS_LIVE:
+            return False
+        return self.pricing_source == self.PRICING_SOURCE_MANUAL or (
+            self.input_cost_per_mtok_override is not None
+            or self.output_cost_per_mtok_override is not None
+        )
