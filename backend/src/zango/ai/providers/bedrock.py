@@ -11,6 +11,8 @@ cross-region inference profile prefix (``us.`` / ``eu.`` / ``apac.``) is derived
 from the configured ``aws_region`` at call time by ``_resolve_model_id()``.
 """
 
+import os
+import re
 import time
 
 from zango.ai.exceptions import LLMAPIError, LLMTimeoutError, RateLimitExceeded
@@ -24,6 +26,21 @@ from zango.ai.providers.base import (
 )
 from zango.ai.providers.registry import register_provider
 
+
+# File formats accepted by Converse.
+_IMAGE_FORMATS = ("png", "jpeg", "gif", "webp")
+_OPENXML = "application/vnd.openxmlformats-officedocument"
+_DOCUMENT_FORMATS = {
+    "application/pdf": "pdf",
+    "application/msword": "doc",
+    f"{_OPENXML}.wordprocessingml.document": "docx",
+    "application/vnd.ms-excel": "xls",
+    f"{_OPENXML}.spreadsheetml.sheet": "xlsx",
+    "text/csv": "csv",
+    "text/html": "html",
+    "text/plain": "txt",
+    "text/markdown": "md",
+}
 
 # Region prefix → geography mapping for cross-region inference profiles.
 # Source: https://docs.aws.amazon.com/bedrock/latest/userguide/cross-region-inference.html
@@ -263,6 +280,10 @@ class BedrockProvider(BaseLLMProvider):
         },
     ]
 
+    # Model IDs found to reject ``temperature``. Shared by all instances, since
+    # a new instance is created per run.
+    _models_without_temperature: set = set()
+
     def __init__(self, config):
         super().__init__(config)
         try:
@@ -426,30 +447,71 @@ class BedrockProvider(BaseLLMProvider):
     # ------------------------------------------------------------------ #
 
     def _file_to_block(self, f: LLMFile) -> dict:
-        """Convert an LLMFile to a Converse content block."""
+        """Convert an LLMFile to a Converse ``image`` or ``document`` block."""
+        label = f.filename or f.url or "attachment"
+        if not f.data:
+            reason = "URL attachments are not supported" if f.url else "file is empty"
+            raise LLMAPIError(
+                f"Cannot send '{label}' to Bedrock: {reason}. Pass the file content "
+                f"instead, e.g. LLMFile.from_bytes()."
+            )
+
         media_type = (f.media_type or "").lower()
-        if not media_type.startswith("image/"):
-            # Converse currently supports image inputs only for most models.
-            # Documents go through the ``document`` block; we map basic ones.
-            fmt = media_type.split("/")[-1] if "/" in media_type else "pdf"
-            return {
-                "document": {
-                    "format": fmt or "pdf",
-                    "name": (f.filename or "document").rsplit(".", 1)[0][:50]
-                    or "document",
-                    "source": {"bytes": f.data or b""},
+        extension = os.path.splitext(f.filename or "")[1].lower().lstrip(".")
+
+        if media_type.startswith("image/"):
+            fmt = media_type.split("/", 1)[1]
+            fmt = "jpeg" if fmt == "jpg" else fmt
+            if fmt in _IMAGE_FORMATS:
+                return {"image": {"format": fmt, "source": {"bytes": f.data}}}
+        else:
+            fmt = _DOCUMENT_FORMATS.get(media_type)
+            if fmt is None and extension in _DOCUMENT_FORMATS.values():
+                fmt = extension
+            if fmt:
+                return {
+                    "document": {
+                        "format": fmt,
+                        "name": self._document_name(f.filename),
+                        "source": {"bytes": f.data},
+                    }
                 }
-            }
-        # image/png|jpeg|gif|webp
-        fmt = media_type.split("/", 1)[1]
-        if fmt == "jpg":
-            fmt = "jpeg"
-        return {
-            "image": {
-                "format": fmt,
-                "source": {"bytes": f.data or b""},
-            }
-        }
+
+        raise LLMAPIError(
+            f"Cannot send '{label}' to Bedrock: unsupported file type "
+            f"'{media_type or extension or 'unknown'}'. Supported: "
+            f"{', '.join(sorted({*_IMAGE_FORMATS, *_DOCUMENT_FORMATS.values()}))}."
+        )
+
+    @staticmethod
+    def _document_name(filename) -> str:
+        """Reduce a file name to what Converse accepts as a document name.
+
+        Only letters, digits, single spaces, hyphens, parentheses and square
+        brackets are allowed, so e.g. ``lab_report_v1.2.pdf`` is rejected as is.
+        """
+        stem = os.path.splitext(os.path.basename(filename or ""))[0]
+        name = re.sub(r"[^A-Za-z0-9\-()\[\]]+", " ", stem)[:50].strip()
+        return name or "document"
+
+    @staticmethod
+    def _finalize_document_blocks(converse_messages):
+        """Apply Converse's request-wide document rules.
+
+        Document names must be unique, and a message with a document must also
+        contain text.
+        """
+        seen = set()
+        for message in converse_messages:
+            documents = [b["document"] for b in message["content"] if "document" in b]
+            for document in documents:
+                base, n = document["name"], 1
+                while document["name"] in seen:
+                    n += 1
+                    document["name"] = f"{base} ({n})"
+                seen.add(document["name"])
+            if documents and not any("text" in b for b in message["content"]):
+                message["content"].append({"text": "See the attached document."})
 
     def _convert_messages_for_bedrock(self, messages):
         """Convert a list of ``LLMMessage`` to Bedrock Converse messages.
@@ -598,6 +660,7 @@ class BedrockProvider(BaseLLMProvider):
 
             out.append({"role": msg.role, "content": content_blocks})
 
+        self._finalize_document_blocks(out)
         return system_blocks, out
 
     def format_tools_for_api(self, tools):
@@ -710,6 +773,65 @@ class BedrockProvider(BaseLLMProvider):
             }
         }
 
+    def _converse(self, client, operation, api_kwargs):
+        """Call ``converse`` / ``converse_stream``, handling ``temperature`` support.
+
+        Some models (e.g. Claude Opus 4.7 and later) reject ``temperature``, and
+        AWS exposes no flag for it. On that error, retry without it and remember
+        the model so later calls skip the failed attempt.
+        """
+        model_id = api_kwargs["modelId"]
+        if model_id in self._models_without_temperature:
+            api_kwargs["inferenceConfig"].pop("temperature", None)
+        call = getattr(client, operation)
+        try:
+            try:
+                return call(**api_kwargs)
+            except self._ClientError as e:
+                error = e.response.get("Error", {})
+                if (
+                    error.get("Code") != "ValidationException"
+                    or "temperature" not in error.get("Message", "")
+                    or "deprecated" not in error.get("Message", "")
+                    or "temperature" not in api_kwargs["inferenceConfig"]
+                ):
+                    raise
+                api_kwargs["inferenceConfig"].pop("temperature")
+                response = call(**api_kwargs)
+                self._models_without_temperature.add(model_id)
+                return response
+        except self._ReadTimeoutError as e:
+            raise LLMTimeoutError(str(e)) from e
+        except self._ClientError as e:
+            raise self._wrap_client_error(e) from e
+
+    @staticmethod
+    def _tool_blocks_to_text(converse_messages):
+        """Rewrite toolUse/toolResult blocks as text.
+
+        Converse rejects tool blocks when the request defines no tools, which
+        happens when session history predates an agent's tools being removed.
+        """
+        import json
+
+        for message in converse_messages:
+            content = []
+            for block in message["content"]:
+                if "toolUse" in block:
+                    tool_use = block["toolUse"]
+                    arguments = json.dumps(tool_use.get("input") or {})
+                    text = f"[Called tool {tool_use.get('name')} with {arguments}]"
+                    block = {"text": text}
+                elif "toolResult" in block:
+                    parts = [
+                        c["text"] if "text" in c else json.dumps(c.get("json"))
+                        for c in block["toolResult"].get("content", [])
+                    ]
+                    block = {"text": f"[Tool result: {' '.join(parts)}]"}
+                content.append(block)
+            message["content"] = content
+        return converse_messages
+
     # ------------------------------------------------------------------ #
     # complete()                                                         #
     # ------------------------------------------------------------------ #
@@ -742,9 +864,6 @@ class BedrockProvider(BaseLLMProvider):
             inference_config["stopSequences"] = list(stop_sequences)
 
         resolved_model = self._resolve_model_id(model)
-        print(
-            f"[Bedrock] raw model={model!r}  resolved={resolved_model!r}  region={self.config.get('aws_region')!r}  response_format={response_format!r}"
-        )
         api_kwargs = {
             "modelId": resolved_model,
             "messages": converse_messages,
@@ -754,18 +873,15 @@ class BedrockProvider(BaseLLMProvider):
             api_kwargs["system"] = system_blocks
         if tools:
             api_kwargs["toolConfig"] = {"tools": self.format_tools_for_api(tools)}
+        else:
+            self._tool_blocks_to_text(converse_messages)
         output_config = self._build_output_config(response_format)
         if output_config:
             api_kwargs["outputConfig"] = output_config
 
         client = self._schema_client if output_config else self._client
         start = time.monotonic()
-        try:
-            response = client.converse(**api_kwargs)
-        except self._ReadTimeoutError as e:
-            raise LLMTimeoutError(str(e)) from e
-        except self._ClientError as e:
-            raise self._wrap_client_error(e) from e
+        response = self._converse(client, "converse", api_kwargs)
         latency_ms = int((time.monotonic() - start) * 1000)
 
         output_msg = (response.get("output") or {}).get("message") or {}
@@ -840,17 +956,14 @@ class BedrockProvider(BaseLLMProvider):
             api_kwargs["system"] = system_blocks
         if tools:
             api_kwargs["toolConfig"] = {"tools": self.format_tools_for_api(tools)}
+        else:
+            self._tool_blocks_to_text(converse_messages)
         output_config = self._build_output_config(response_format)
         if output_config:
             api_kwargs["outputConfig"] = output_config
 
         client = self._schema_client if output_config else self._client
-        try:
-            response = client.converse_stream(**api_kwargs)
-        except self._ReadTimeoutError as e:
-            raise LLMTimeoutError(str(e)) from e
-        except self._ClientError as e:
-            raise self._wrap_client_error(e) from e
+        response = self._converse(client, "converse_stream", api_kwargs)
 
         stop_reason = None
         usage = None

@@ -20,7 +20,7 @@ from unittest.mock import MagicMock, patch
 from django.test import SimpleTestCase
 
 from zango.ai.exceptions import LLMAPIError, RateLimitExceeded
-from zango.ai.providers.base import LLMMessage, LLMToolDef
+from zango.ai.providers.base import LLMFile, LLMMessage, LLMToolDef
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -326,6 +326,7 @@ class ToolResultMessageTest(SimpleTestCase):
                 LLMMessage(role="tool", content="42", tool_call_id="tu-1"),
             ],
             model="amazon.nova-pro-v1:0",
+            tools=[LLMToolDef(name="x", description="d", input_schema={})],
         )
 
         kwargs = p._client.converse.call_args.kwargs
@@ -541,3 +542,134 @@ class ComputeCostTest(SimpleTestCase):
         self.assertEqual(cost_prefixed, cost_bare)
         # 3 input + 15 output = 18 per Mtok
         self.assertEqual(cost_prefixed, 18.0)
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Models without temperature support / history without tools
+# ──────────────────────────────────────────────────────────────────────────────
+
+_TOOL_HISTORY = [
+    LLMMessage(role="user", content="Where is ORD-1?"),
+    LLMMessage(
+        role="assistant",
+        content=[
+            {"type": "tool_use", "id": "t1", "name": "get_order", "input": {"id": "1"}}
+        ],
+    ),
+    LLMMessage(
+        role="user",
+        content=[{"type": "tool_result", "tool_use_id": "t1", "content": "shipped"}],
+    ),
+]
+
+
+class ConverseCompatibilityTest(SimpleTestCase):
+    MODEL = "global.anthropic.claude-opus-4-8"
+
+    def setUp(self):
+        self.provider = _make_provider()
+        self.provider._models_without_temperature.clear()
+        self.addCleanup(self.provider._models_without_temperature.clear)
+        self.temperatures = []
+
+    def _reject(self, message):
+        def converse(**kwargs):
+            self.temperatures.append(kwargs["inferenceConfig"].get("temperature"))
+            if "temperature" in kwargs["inferenceConfig"]:
+                raise _FakeClientError("ValidationException", 400, message)
+            return {
+                "output": {"message": {"content": [{"text": "ok"}]}},
+                "stopReason": "end_turn",
+            }
+
+        self.provider._client.converse = converse
+
+    def _complete(self):
+        return self.provider.complete(
+            [LLMMessage(role="user", content="hi")], self.MODEL, temperature=0.2
+        )
+
+    def test_retries_without_temperature_and_remembers(self):
+        self._reject("`temperature` is deprecated for this model.")
+        self.assertEqual(self._complete().content, "ok")
+        self._complete()
+        self.assertEqual(self.temperatures, [0.2, None, None])
+
+    def test_other_temperature_errors_are_raised(self):
+        self._reject("temperature must be between 0 and 1")
+        with self.assertRaises(LLMAPIError):
+            self._complete()
+        self.assertEqual(self.temperatures, [0.2])
+
+    def _sent_blocks(self, tools):
+        self.provider._client.converse = MagicMock(return_value={})
+        self.provider.complete(_TOOL_HISTORY, self.MODEL, tools=tools)
+        messages = self.provider._client.converse.call_args.kwargs["messages"]
+        return [block for message in messages for block in message["content"]]
+
+    def test_tool_history_sent_as_text_when_no_tools(self):
+        self.assertEqual(
+            self._sent_blocks(None),
+            [
+                {"text": "Where is ORD-1?"},
+                {"text": '[Called tool get_order with {"id": "1"}]'},
+                {"text": "[Tool result: shipped]"},
+            ],
+        )
+
+    def test_tool_history_kept_when_tools_defined(self):
+        tool = LLMToolDef(name="get_order", description="d", input_schema={})
+        blocks = self._sent_blocks([tool])
+        self.assertIn("toolUse", blocks[1])
+        self.assertIn("toolResult", blocks[2])
+
+
+class FileAttachmentTest(SimpleTestCase):
+    def setUp(self):
+        self.provider = _make_provider()
+
+    def _content(self, *files, text="Summarise"):
+        message = LLMMessage(role="user", content=text, files=list(files))
+        _, messages = self.provider._convert_messages_for_bedrock([message])
+        return messages[0]["content"]
+
+    def test_document_formats(self):
+        openxml = "application/vnd.openxmlformats-officedocument"
+        for media_type, filename, expected in (
+            ("application/pdf", "a.pdf", "pdf"),
+            ("text/plain", "a.txt", "txt"),
+            ("text/markdown", "a.md", "md"),
+            (f"{openxml}.wordprocessingml.document", "a.docx", "docx"),
+            (f"{openxml}.spreadsheetml.sheet", "a.xlsx", "xlsx"),
+            ("application/octet-stream", "a.PDF", "pdf"),
+        ):
+            block = self._content(LLMFile.from_bytes(b"x", media_type, filename))[0]
+            self.assertEqual(block["document"]["format"], expected)
+
+    def test_image_jpg_alias(self):
+        block = self._content(LLMFile.from_bytes(b"x", "image/jpg"))[0]
+        self.assertEqual(block["image"]["format"], "jpeg")
+
+    def test_document_names_are_valid_and_unique(self):
+        names = ["/tmp/lab_report_v1.2.pdf", "lab report v1 2.pdf", "रिपोर्ट.pdf", None]
+        content = self._content(
+            *(LLMFile.from_bytes(b"x", "application/pdf", name) for name in names)
+        )
+        self.assertEqual(
+            [b["document"]["name"] for b in content if "document" in b],
+            ["lab report v1 2", "lab report v1 2 (2)", "document", "document (2)"],
+        )
+
+    def test_text_added_to_document_only_message(self):
+        content = self._content(LLMFile.from_bytes(b"x", "application/pdf"), text="")
+        self.assertIn("text", content[-1])
+
+    def test_unsupported_files_raise_clear_error(self):
+        for file, message in (
+            (LLMFile.from_url("https://example.com/a.png"), "URL attachments"),
+            (LLMFile.from_bytes(b"", "application/pdf", "a.pdf"), "empty"),
+            (LLMFile.from_bytes(b"x", "application/zip", "a.zip"), "unsupported"),
+            (LLMFile.from_bytes(b"x", "image/tiff", "a.tiff"), "unsupported"),
+        ):
+            with self.assertRaisesRegex(LLMAPIError, message):
+                self._content(file)

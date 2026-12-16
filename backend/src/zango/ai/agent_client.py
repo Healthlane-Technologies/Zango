@@ -14,7 +14,7 @@ import uuid
 from typing import Optional
 
 from zango.ai.exceptions import AgentDisabled
-from zango.ai.providers.base import LLMMessage, LLMResponse
+from zango.ai.providers.base import LLMMessage, LLMResponse, LLMUsage
 
 
 logger = logging.getLogger("zango.ai")
@@ -366,6 +366,7 @@ class AgentClient:
         raw_provider = provider_client._get_client()
         executor = ToolExecutor()
         total_cost = 0.0
+        total_usage = LLMUsage(input_tokens=0, output_tokens=0)
         run_start_ms = time.monotonic() * 1000
 
         # Pre-upload files once before the loop, then bake the file blocks
@@ -463,6 +464,10 @@ class AgentClient:
                 **kwargs,
             )
             total_cost += response.cost_usd
+            total_usage.input_tokens += response.usage.input_tokens
+            total_usage.output_tokens += response.usage.output_tokens
+            total_usage.cache_creation_tokens += response.usage.cache_creation_tokens
+            total_usage.cache_read_tokens += response.usage.cache_read_tokens
 
             # Persist mirrored file blobs once, after round 1's invocation row exists.
             if round_number == 1 and audit_payloads and response.invocation_id:
@@ -502,8 +507,11 @@ class AgentClient:
             round_messages = self._build_tool_round_messages(response, tool_results)
             messages.extend(round_messages)
 
-        # Overwrite latency_ms with total wall-clock time across all rounds
+        # The response is the last round's; report latency, cost and tokens for the
+        # whole run. Per-round values are in the invocation logs.
         response.latency_ms = int(time.monotonic() * 1000 - run_start_ms)
+        response.cost_usd = round(total_cost, 6)
+        response.usage = total_usage
 
         # Update agent-level counters with total cost across all rounds
         self._agent.record_usage(total_cost)
@@ -567,6 +575,38 @@ class AgentClient:
             ).values_list("name", flat=True)
         )
 
+    @staticmethod
+    def _align_to_turn_start(session, db_messages: list) -> list:
+        """
+        Make a history window begin with a user's own message.
+
+        A window cut by row count can start inside a tool round, and providers
+        reject a tool result without its preceding tool call. Drops the partial
+        turn, or loads it in full if it is the only turn in the window.
+        """
+
+        def starts_turn(m):
+            return m.role == "user" and not (
+                isinstance(m.content, list)
+                and any(
+                    isinstance(b, dict) and b.get("type") == "tool_result"
+                    for b in m.content
+                )
+            )
+
+        for i, m in enumerate(db_messages):
+            if starts_turn(m):
+                return db_messages[i:]
+
+        for m in session.messages.filter(role="user").order_by("-sequence"):
+            if starts_turn(m):
+                return list(
+                    session.messages.filter(sequence__gte=m.sequence).order_by(
+                        "sequence"
+                    )
+                )
+        return []
+
     def _load_session_messages(self, session_id: str) -> list:
         """
         Load prior messages for this session from the DB.
@@ -590,6 +630,7 @@ class AgentClient:
             max_rows = self._agent.short_term_memory_max_messages * 2
             db_messages = list(session.messages.order_by("-sequence")[:max_rows])
             db_messages.reverse()  # oldest-first
+            db_messages = self._align_to_turn_start(session, db_messages)
 
             excluded_tools = self._get_excluded_tool_names()
 
@@ -760,6 +801,15 @@ class AgentClient:
 
                     elif msg.role == "user":
                         content = self._sanitize_content_for_memory(msg.content)
+                        if msg.files:
+                            # Bedrock keeps files on the message instead of
+                            # baking them into content; note them here too.
+                            notes = " ".join("[file: attachment]" for _ in msg.files)
+                            content = (
+                                f"{notes} {content}".strip()
+                                if isinstance(content, str)
+                                else [{"type": "text", "text": notes}, *content]
+                            )
                         to_create.append(
                             AppLLMMemoryMessage(
                                 session=session,
