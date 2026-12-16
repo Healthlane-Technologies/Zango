@@ -18,7 +18,7 @@ export const DOCS_URL = 'https://zango.dev/docs';
 export const workspaceNav: NavGroup[] = [
 	{
 		items: [
-			{ to: 'apps', label: 'Apps', icon: 'apps' },
+			{ to: 'apps', label: 'Workspace', icon: 'apps' },
 			{ to: 'templates', label: 'Templates', icon: 'tpl' },
 			{ to: 'packages', label: 'Package catalog', icon: 'pkg' },
 		],
@@ -71,9 +71,9 @@ export const appNav: NavGroup[] = [
 export const appPath = (uuid: string, to = '') => `/apps/${uuid}${to ? `/${to}` : ''}`;
 
 /** Routes under /apps/ that aren't an app. */
-const RESERVED_APP_SEGMENTS = new Set(['new']);
+const RESERVED_APP_SEGMENTS = new Set(['new', 'new-agent-workspace']);
 
-/** The uuid of the app the URL is inside, or undefined on workspace pages (including /apps/new). */
+/** The uuid of the app the URL is inside, or undefined on workspace pages (including the launch pages). */
 export function useCurrentAppId(): string | undefined {
 	const id = useMatch('/apps/:appId/*')?.params.appId;
 	return id && !RESERVED_APP_SEGMENTS.has(id) ? id : undefined;

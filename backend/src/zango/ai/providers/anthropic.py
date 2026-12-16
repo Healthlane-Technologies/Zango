@@ -9,6 +9,7 @@ import time
 from zango.ai.cost import compute_anthropic_cost
 from zango.ai.exceptions import LLMAPIError, LLMTimeoutError, RateLimitExceeded
 from zango.ai.providers.base import (
+    CACHE_BREAK,
     BaseLLMProvider,
     LLMResponse,
     LLMStreamChunk,
@@ -261,6 +262,89 @@ class AnthropicProvider(BaseLLMProvider):
                         return True
         return False
 
+    def _request(self, messages, model, tools, temperature, max_tokens, system,
+                 stop_sequences, kwargs):
+        """The arguments for messages.create / messages.stream.
+
+        Options read from kwargs:
+          prompt_cache  None/False: no caching (the default).
+                        True or "5m": cache tools, system and the conversation so far
+                        for 5 minutes.
+                        "1h": tools and the fixed part of the system prompt for an hour
+                        (for callers whose requests start more than 5 minutes apart),
+                        the conversation for 5 minutes.
+                        A CACHE_BREAK line in the system prompt ends its fixed part.
+          effort        "low" | "medium" | "high" ...: how much the model reasons.
+        """
+        cache = kwargs.get("prompt_cache")
+        marker = None
+        if cache:
+            marker = {"type": "ephemeral"}
+            if cache == "1h":
+                marker["ttl"] = "1h"
+
+        kwargs_api = {
+            "model": model,
+            "messages": self._convert_messages(messages),
+            "max_tokens": max_tokens,
+            "temperature": temperature,
+        }
+        if tools:
+            formatted = self.format_tools_for_api(tools)
+            if marker and formatted:
+                formatted[-1] = {**formatted[-1], "cache_control": dict(marker)}
+            kwargs_api["tools"] = formatted
+        if stop_sequences:
+            kwargs_api["stop_sequences"] = stop_sequences
+
+        system = system or ""
+        output_config = {}
+        response_format = kwargs.get("response_format")
+        if isinstance(response_format, dict):
+            # Native JSON schema enforcement via output_config
+            output_config["format"] = {"type": "json_schema", "schema": response_format}
+        elif response_format == "json":
+            # No schema supplied — fall back to prompt engineering
+            system += (
+                "\n\nYou MUST respond with ONLY valid JSON. "
+                "Do not include any text, markdown formatting, or code fences outside the JSON."
+            )
+        if kwargs.get("effort"):
+            output_config["effort"] = kwargs["effort"]
+        if output_config:
+            kwargs_api["output_config"] = output_config
+
+        fixed, _, changing = system.partition(CACHE_BREAK)
+        if not marker:
+            system = fixed.rstrip() + ("\n\n" + changing.lstrip() if changing.strip() else "")
+            if system:
+                kwargs_api["system"] = system
+        elif fixed.strip():
+            blocks = [{"type": "text", "text": fixed.rstrip(), "cache_control": dict(marker)}]
+            if changing.strip():
+                blocks.append({"type": "text", "text": "\n\n" + changing.strip()})
+            kwargs_api["system"] = blocks
+        elif changing.strip():
+            kwargs_api["system"] = changing.strip()
+
+        extra = {}
+        if marker:
+            # Automatic caching of the conversation so far: each round of a tool loop
+            # reads what the round before sent. Always the short lifetime.
+            extra["extra_body"] = {"cache_control": {"type": "ephemeral"}}
+        return kwargs_api, extra
+
+    @staticmethod
+    def _usage(usage):
+        written = getattr(usage, "cache_creation", None)
+        return LLMUsage(
+            input_tokens=usage.input_tokens,
+            output_tokens=usage.output_tokens,
+            cache_creation_tokens=getattr(usage, "cache_creation_input_tokens", 0) or 0,
+            cache_read_tokens=getattr(usage, "cache_read_input_tokens", 0) or 0,
+            cache_creation_1h_tokens=getattr(written, "ephemeral_1h_input_tokens", 0) or 0,
+        )
+
     def _map_stop_reason(self, stop_reason):
         """Map Anthropic stop_reason to standard stop reasons."""
         mapping = {
@@ -301,35 +385,9 @@ class AnthropicProvider(BaseLLMProvider):
         stop_sequences=None,
         **kwargs,
     ):
-        kwargs_api = {
-            "model": model,
-            "messages": self._convert_messages(messages),
-            "max_tokens": max_tokens,
-            "temperature": temperature,
-        }
-        if system:
-            kwargs_api["system"] = system
-        if tools:
-            kwargs_api["tools"] = self.format_tools_for_api(tools)
-        if stop_sequences:
-            kwargs_api["stop_sequences"] = stop_sequences
-
-        # Structured output
-        response_format = kwargs.get("response_format")
-        if isinstance(response_format, dict):
-            # Native JSON schema enforcement via output_config — incompatible with prefill
-            kwargs_api["output_config"] = {
-                "format": {
-                    "type": "json_schema",
-                    "schema": response_format,
-                }
-            }
-        elif response_format == "json":
-            # No schema supplied — fall back to prompt engineering
-            kwargs_api["system"] = (kwargs_api.get("system") or "") + (
-                "\n\nYou MUST respond with ONLY valid JSON. "
-                "Do not include any text, markdown formatting, or code fences outside the JSON."
-            )
+        kwargs_api, extra = self._request(
+            messages, model, tools, temperature, max_tokens, system, stop_sequences, kwargs
+        )
 
         uses_files_beta = self._needs_files_beta(kwargs_api["messages"])
         timeout = kwargs.get("timeout_seconds")
@@ -337,6 +395,7 @@ class AnthropicProvider(BaseLLMProvider):
         start = time.monotonic()
         try:
             create_kwargs = {"timeout": timeout} if timeout is not None else {}
+            create_kwargs.update(extra)
             if uses_files_beta:
                 response = self._client.beta.messages.create(
                     **kwargs_api, betas=["files-api-2025-04-14"], **create_kwargs
@@ -353,16 +412,7 @@ class AnthropicProvider(BaseLLMProvider):
             ) from e
         latency_ms = int((time.monotonic() - start) * 1000)
 
-        usage = LLMUsage(
-            input_tokens=response.usage.input_tokens,
-            output_tokens=response.usage.output_tokens,
-            cache_creation_tokens=getattr(
-                response.usage, "cache_creation_input_tokens", 0
-            )
-            or 0,
-            cache_read_tokens=getattr(response.usage, "cache_read_input_tokens", 0)
-            or 0,
-        )
+        usage = self._usage(response.usage)
 
         return LLMResponse(
             content=self._extract_text(response),
@@ -385,37 +435,14 @@ class AnthropicProvider(BaseLLMProvider):
         stop_sequences=None,
         **kwargs,
     ):
-        kwargs_api = {
-            "model": model,
-            "messages": self._convert_messages(messages),
-            "max_tokens": max_tokens,
-            "temperature": temperature,
-        }
-        if system:
-            kwargs_api["system"] = system
-        if tools:
-            kwargs_api["tools"] = self.format_tools_for_api(tools)
-        if stop_sequences:
-            kwargs_api["stop_sequences"] = stop_sequences
-
-        # Structured output — output_config is compatible with streaming
-        response_format = kwargs.get("response_format")
-        if isinstance(response_format, dict):
-            kwargs_api["output_config"] = {
-                "format": {
-                    "type": "json_schema",
-                    "schema": response_format,
-                }
-            }
-        elif response_format == "json":
-            kwargs_api["system"] = (kwargs_api.get("system") or "") + (
-                "\n\nYou MUST respond with ONLY valid JSON. "
-                "Do not include any text, markdown formatting, or code fences outside the JSON."
-            )
+        kwargs_api, extra = self._request(
+            messages, model, tools, temperature, max_tokens, system, stop_sequences, kwargs
+        )
 
         uses_files_beta = self._needs_files_beta(kwargs_api["messages"])
         timeout = kwargs.get("timeout_seconds")
         stream_kwargs = {"timeout": timeout} if timeout is not None else {}
+        stream_kwargs.update(extra)
 
         try:
             _stream_ctx = (
@@ -438,18 +465,7 @@ class AnthropicProvider(BaseLLMProvider):
                                 )
 
                 final_message = stream.get_final_message()
-                usage = LLMUsage(
-                    input_tokens=final_message.usage.input_tokens,
-                    output_tokens=final_message.usage.output_tokens,
-                    cache_creation_tokens=getattr(
-                        final_message.usage, "cache_creation_input_tokens", 0
-                    )
-                    or 0,
-                    cache_read_tokens=getattr(
-                        final_message.usage, "cache_read_input_tokens", 0
-                    )
-                    or 0,
-                )
+                usage = self._usage(final_message.usage)
                 yield LLMStreamChunk(
                     is_final=True,
                     usage=usage,

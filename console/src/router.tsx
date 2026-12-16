@@ -69,13 +69,21 @@ export const router = createBrowserRouter(
 				{ index: true, element: <Navigate to="apps" replace /> },
 				{
 					path: 'apps',
-					handle: crumb('Apps'),
+					handle: crumb('Workspace'),
 					children: [
 						{ index: true, element: <AppsPage /> },
 						{
 							path: 'new',
 							handle: crumb('New app'),
 							...page(() => import('./pages/new/NewAppPage'), 'NewAppPage'),
+						},
+						{
+							path: 'new-agent-workspace',
+							handle: crumb('New agent workspace'),
+							...page(
+								() => import('./pages/new/NewAgentWorkspacePage'),
+								'NewAgentWorkspacePage',
+							),
 						},
 						{
 							path: ':appId',

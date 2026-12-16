@@ -51,7 +51,7 @@ const STARTING_POINTS: Array<{ kind: StartingPoint; title: string; description: 
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
-function Unavailable({ reasons }: { reasons: string[] }) {
+export function Unavailable({ reasons }: { reasons: string[] }) {
 	return (
 		<div
 			className="mb-5 flex items-start gap-3 rounded-[10px] border border-[#FCD34D] bg-amber-soft px-4 py-3"

@@ -204,12 +204,20 @@ class LLMToolDef:
     input_schema: dict  # JSON Schema
 
 
+# Put this line in a system prompt between the part that is the same on every call
+# and the part that changes (the time, per-request context). Providers with prompt
+# caching cache up to it; it is never sent to the model.
+CACHE_BREAK = "<!-- cache-break -->"
+
+
 @dataclass
 class LLMUsage:
     input_tokens: int
     output_tokens: int
     cache_creation_tokens: int = 0
     cache_read_tokens: int = 0
+    # the part of cache_creation_tokens written with the 1-hour lifetime (billed higher)
+    cache_creation_1h_tokens: int = 0
 
 
 @dataclass

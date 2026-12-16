@@ -107,7 +107,7 @@ function AppSidebar({ uuid }: { uuid: string }) {
 				<Logo />
 				<NavLink to="/apps" className="back">
 					<Icon name="back" />
-					All apps
+					Workspace
 				</NavLink>
 				<div className="appsel">
 					{app ? <AppIcon name={app.name} /> : <span className="appic bg-subtle" />}

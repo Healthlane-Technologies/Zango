@@ -6,8 +6,9 @@ import { appPath } from '@/shell/nav';
 import {
 	AppIcon,
 	Badge,
-	ButtonLink,
+	Button,
 	EmptyState,
+	Menu,
 	Page,
 	PageHeader,
 	RowMenu,
@@ -127,12 +128,24 @@ export function AppsPage() {
 	return (
 		<Page>
 			<PageHeader
-				title="Apps"
+				title="Workspace"
 				description="Each app runs as an isolated tenant on Zango."
 				actions={
-					<ButtonLink to="/apps/new" variant="primary" icon="plus">
-						New app
-					</ButtonLink>
+					<Menu
+						items={[
+							{
+								label: 'Launch New Agent Workspace',
+								icon: 'agent',
+								onSelect: () => navigate('/apps/new-agent-workspace'),
+							},
+							{ label: 'Launch New App', icon: 'apps', onSelect: () => navigate('/apps/new') },
+						]}
+						trigger={
+							<Button variant="primary" icon="plus">
+								Launch new
+							</Button>
+						}
+					/>
 				}
 			/>
 			{staged && (

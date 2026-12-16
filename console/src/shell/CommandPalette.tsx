@@ -49,7 +49,18 @@ export function CommandPalette({
 	};
 
 	const groups: Array<[string, Entry[]]> = [
-		['Actions', [{ id: 'new-app', label: 'New app', icon: 'plus', run: go('/apps/new') }]],
+		[
+			'Actions',
+			[
+				{
+					id: 'new-agent-workspace',
+					label: 'Launch new agent workspace',
+					icon: 'agent',
+					run: go('/apps/new-agent-workspace'),
+				},
+				{ id: 'new-app', label: 'Launch new app', icon: 'plus', run: go('/apps/new') },
+			],
+		],
 		[
 			'Apps',
 			(apps ?? []).map((a) => ({
