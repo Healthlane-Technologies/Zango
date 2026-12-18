@@ -401,6 +401,27 @@ class AgenticLoopTest(SimpleTestCase):
         actual_cost = agent.record_usage.call_args[0][0]
         self.assertAlmostEqual(actual_cost, 0.005, places=6)
 
+    def test_response_reports_whole_run_not_last_round(self):
+        first = _make_response(
+            stop_reason="tool_use", tool_calls=[_make_tool_call()], cost=0.000923
+        )
+        first.usage = LLMUsage(603, 64, cache_creation_tokens=5, cache_read_tokens=7)
+        last = _make_response(cost=0.000894)
+        last.usage = LLMUsage(714, 36)
+
+        with patch(_PC) as pc_cls, patch(_EXEC) as exec_cls, patch(
+            _TOOL_MODEL
+        ), patch(_TOOL_CALL_MODEL):
+            pc_cls.return_value.complete.side_effect = [first, last]
+            exec_cls.return_value.execute.return_value = _make_tool_result()
+            agent = _make_agent(tools=["get_scores"])
+            response = AgentClient(agent).run(input="go")
+
+        self.assertEqual(response.cost_usd, 0.001817)
+        self.assertEqual(response.usage, LLMUsage(1317, 100, 5, 7))
+        # Each round's own usage, already logged, is left untouched.
+        self.assertEqual(first.usage.input_tokens, 603)
+
     def test_run_id_same_across_all_rounds(self):
         agent = _make_agent(tools=["get_scores"])
         tc = _make_tool_call()
