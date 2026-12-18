@@ -88,6 +88,7 @@ pytz==2024.1
 setuptools==70.1.1
 single-beat==0.6.3
 sqlalchemy==2.0.41
+urllib3==2.0.7
 XlsxWriter==3.1.9
 xmlsec==1.3.14
 zango-allauth==65.10.0
