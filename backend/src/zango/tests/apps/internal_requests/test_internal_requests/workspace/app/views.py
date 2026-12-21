@@ -416,6 +416,16 @@ class TestView(View):
             return HttpResponse(resp.content)
         
 
+        # Test files given as (file name, bytes), the form MAB uses
+
+        if action == "post_file_tuple":
+            resp = requests.post(f"{url}?action=file", files={FILE_NAME: (FILE_NAME, b"tuple content")})
+            return HttpResponse(resp.content)
+
+        if action == "post_multiple_files_tuple":
+            resp = requests.post(f"{url}?action=multiple_files", files=[("file", (FILE_NAME, b"a")), ("file", (FILE_NAME_1, b"b", "text/plain"))])
+            return HttpResponse(resp.content)
+
         #Test Multiple Files
 
         if action == "post_multiple_files":
