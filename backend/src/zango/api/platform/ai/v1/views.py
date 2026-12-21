@@ -6,6 +6,7 @@ Authentication: Session auth (platform admin user).
 
 import json
 
+from loguru import logger
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 
 from django.db import connection, models, transaction
@@ -89,6 +90,31 @@ def _classify_fetch_error(message: str) -> str:
         if fragment in lower:
             return "auth_error"
     return "unknown_error"
+
+
+def _trigger_bedrock_pricing_refresh(provider):
+    """Fire-and-forget: refresh live Bedrock pricing for a just-saved provider.
+
+    Enqueued after commit, because requests run in a transaction and the worker
+    must be able to see the provider. No-op for non-Bedrock providers. An enqueue
+    failure is only logged: pricing still refreshes on the daily beat.
+    """
+    if provider.provider_slug != "bedrock":
+        return
+
+    from zango.ai.tasks import refresh_bedrock_pricing
+
+    provider_id, schema_name = provider.id, connection.schema_name
+
+    def _enqueue():
+        try:
+            refresh_bedrock_pricing.delay(
+                provider_id=provider_id, schema_name=schema_name
+            )
+        except Exception as e:
+            logger.warning(f"Could not enqueue Bedrock pricing refresh: {e}")
+
+    transaction.on_commit(_enqueue)
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
@@ -202,6 +228,7 @@ class ProvidersListViewAPIV1(ZangoGenericPlatformAPIView, ZangoAPIPagination):
             serializer = AppLLMProviderCreateSerializer(data=request.data)
             if serializer.is_valid():
                 provider = serializer.save()
+                _trigger_bedrock_pricing_refresh(provider)
                 return get_api_response(
                     True,
                     {
@@ -222,9 +249,9 @@ class ProvidersListViewAPIV1(ZangoGenericPlatformAPIView, ZangoAPIPagination):
                                     if isinstance(sub_msg, list)
                                     else str(sub_msg)
                                 )
-                                error_messages.append(str(sub_msg_str))
+                                error_messages.append(f"{sub_field}: {sub_msg_str}")
                         else:
-                            error_messages.append(str(error))
+                            error_messages.append(f"{field_name}: {error}")
                 return get_api_response(
                     False, {"message": ", ".join(error_messages)}, 400
                 )
@@ -351,6 +378,7 @@ class ProviderValidateViewAPIV1(ZangoGenericPlatformAPIView):
             provider.save()
 
             if is_valid:
+                _trigger_bedrock_pricing_refresh(provider)
                 return get_api_response(
                     True,
                     {"message": "Provider credentials validated successfully"},

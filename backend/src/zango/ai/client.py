@@ -11,7 +11,7 @@ App developers interact with this, not the raw provider.
 import logging
 import time
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from typing import Iterator, Optional
 
 from zango.ai.exceptions import (
@@ -22,7 +22,13 @@ from zango.ai.exceptions import (
     RateLimitExceeded,
     ZangoAIError,
 )
-from zango.ai.providers.base import LLMMessage, LLMResponse, LLMStreamChunk, LLMToolDef
+from zango.ai.providers.base import (
+    LLMMessage,
+    LLMResponse,
+    LLMStreamChunk,
+    LLMToolDef,
+    LLMUsage,
+)
 
 
 logger = logging.getLogger("zango.ai")
@@ -52,6 +58,34 @@ class ProviderClient:
         if model:
             return model
         return self._app_provider.default_model
+
+    def _compute_cost(self, usage, model: str) -> float:
+        """Compute invocation cost, preferring per-model DB rate overrides.
+
+        A pure DB read (no network): for Bedrock, the pricing refresh task keeps
+        the override rates warm out of band. Anything without an override falls
+        back to the provider's own ``compute_cost``, per direction, so a model
+        with only one override rate never has its other side recorded as free.
+        """
+        client = self._get_client()
+        row = self._app_provider.enabled_models.filter(model_id=model).first()
+        input_rate = row.input_cost_per_mtok_override if row else None
+        output_rate = row.output_cost_per_mtok_override if row else None
+        if input_rate is None and output_rate is None:
+            return client.compute_cost(usage, model)
+
+        if input_rate is None:
+            input_cost = client.compute_cost(replace(usage, output_tokens=0), model)
+        else:
+            input_cost = usage.input_tokens / 1_000_000 * float(input_rate)
+
+        if output_rate is None:
+            output_only = LLMUsage(input_tokens=0, output_tokens=usage.output_tokens)
+            output_cost = client.compute_cost(output_only, model)
+        else:
+            output_cost = usage.output_tokens / 1_000_000 * float(output_rate)
+
+        return round(input_cost + output_cost, 6)
 
     def _check_model_enabled(self, model: str):
         """Check if the requested model is enabled for this provider."""
@@ -273,8 +307,8 @@ class ProviderClient:
                 **provider_kwargs,
             )
 
-            # Compute cost
-            cost = client.compute_cost(response.usage, model)
+            # Compute cost (DB rate overrides preferred; pure read, no network)
+            cost = self._compute_cost(response.usage, model)
             response.cost_usd = cost
 
             # Log invocation
@@ -387,7 +421,7 @@ class ProviderClient:
             latency_ms = int((time.monotonic() - start) * 1000)
             cost = 0
             if final_usage:
-                cost = client.compute_cost(final_usage, model)
+                cost = self._compute_cost(final_usage, model)
                 self._app_provider.record_usage(final_usage, cost)
 
             from zango.ai.providers.base import LLMResponse, LLMUsage

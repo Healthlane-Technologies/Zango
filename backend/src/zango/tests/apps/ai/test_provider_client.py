@@ -6,6 +6,7 @@ logic — model resolution, cost attachment, invocation logging, error mapping,
 message serialization — is exercised.
 """
 
+from decimal import Decimal
 from unittest.mock import MagicMock, call, patch
 
 from django.test import SimpleTestCase
@@ -42,6 +43,9 @@ def _make_app_provider(slug="anthropic", default_model="claude-sonnet-4-20250514
     p.default_model = default_model
     # No enabled_models restrictions by default
     p.enabled_models.exists.return_value = False
+    # No per-model DB rate override by default → _compute_cost delegates to the
+    # raw provider's compute_cost().
+    p.enabled_models.filter.return_value.first.return_value = None
     raw = MagicMock()
     raw.complete.return_value = _make_raw_response()
     raw.compute_cost.return_value = 0.005
@@ -137,6 +141,60 @@ class SuccessPathTest(SimpleTestCase):
         )
 
         self.assertAlmostEqual(response.cost_usd, 0.007)
+
+    @patch(_INV_PATH)
+    def _complete_with_rates(self, mock_inv, input_rate=None, output_rate=None):
+        """Run a 100-in/50-out completion with the given DB override rates."""
+        mock_inv.objects.create.return_value = MagicMock(pk=1)
+        app_provider = _make_app_provider()
+        app_provider.enabled_models.filter.return_value.first.return_value = MagicMock(
+            input_cost_per_mtok_override=input_rate,
+            output_cost_per_mtok_override=output_rate,
+        )
+        raw = app_provider.get_client.return_value
+        # Static rates: $1/MTok in, $10/MTok out.
+        raw.compute_cost.side_effect = lambda usage, model: (
+            usage.input_tokens * 1 + usage.output_tokens * 10
+        ) / 1_000_000
+        response = ProviderClient(app_provider).complete(
+            messages=[LLMMessage(role="user", content="hi")]
+        )
+        return response.cost_usd, app_provider
+
+    def test_db_override_rates_preferred_over_provider(self):
+        cost, app_provider = self._complete_with_rates(
+            input_rate=Decimal("2"), output_rate=Decimal("8")
+        )
+        self.assertAlmostEqual(cost, 0.0006)
+        app_provider.get_client.return_value.compute_cost.assert_not_called()
+
+    def test_missing_output_override_uses_static_output_rate(self):
+        # 100 * $2 + 50 * $10 (static), not 50 * $0
+        cost, _ = self._complete_with_rates(input_rate=Decimal("2"))
+        self.assertAlmostEqual(cost, 0.0007)
+
+    def test_missing_input_override_uses_static_input_rate(self):
+        # 100 * $1 (static) + 50 * $8
+        cost, _ = self._complete_with_rates(output_rate=Decimal("8"))
+        self.assertAlmostEqual(cost, 0.0005)
+
+    def test_row_without_overrides_uses_provider_cost(self):
+        cost, _ = self._complete_with_rates()
+        self.assertAlmostEqual(cost, 0.0006)
+
+    @patch(_INV_PATH)
+    def test_override_lookup_uses_full_model_id(self, mock_inv):
+        # Global and regional inference are priced differently, so the prefix
+        # must be part of the lookup.
+        mock_inv.objects.create.return_value = MagicMock(pk=1)
+        model = "global.anthropic.claude-sonnet-4-5-20250929-v1:0"
+        app_provider = _make_app_provider(slug="bedrock", default_model=model)
+
+        ProviderClient(app_provider).complete(
+            messages=[LLMMessage(role="user", content="hi")]
+        )
+
+        app_provider.enabled_models.filter.assert_called_with(model_id=model)
 
     @patch(_INV_PATH)
     def test_invocation_id_attached_from_created_pk(self, mock_inv):
