@@ -149,3 +149,52 @@ class ZangoAppLoginTest(ZangoAppBaseTestCase):
         self.assertEqual(res.status_code, 200)
         res = self.client.get("/login_app/customer/")
         self.assertEqual(res.status_code, 200)
+
+    def test_access_log_records_role_from_session(self):
+        """
+        Auth v2 (/api/v1/appauth/...) stores the chosen role in session["role_id"]
+        before the user is logged in. The access log must record that role.
+        """
+        from importlib import import_module
+
+        from django.conf import settings
+        from django.contrib.auth import login
+        from django.contrib.auth.models import AnonymousUser
+        from django.test import RequestFactory
+
+        from zango.apps.accesslogs.models import AppAccessLog
+
+        app_user = self.create_app_user()
+        # set_tenant (not schema_context) so connection.tenant is the real app
+        # tenant, as it is during a real request.
+        connection.set_tenant(self.tenant)
+        role_id = app_user.roles.get(name="app_login_user").id
+
+        # The request as Auth v2 leaves it just before Django's login():
+        # anonymous user, role already chosen and stored in the session.
+        request = RequestFactory().post("/api/v1/appauth/login/")
+        request.session = import_module(settings.SESSION_ENGINE).SessionStore()
+        request.session["role_id"] = role_id
+        request.user = AnonymousUser()
+        request.tenant = self.tenant
+        login(request, app_user, backend="zango.apps.appauth.auth_backend.AppUserModelBackend")
+
+        log = (
+            AppAccessLog.objects.filter(user=app_user, attempt_type="login", is_login_successful=True)
+            .order_by("-id")
+            .first()
+        )
+        self.assertIsNotNone(log)
+        self.assertEqual(log.role_id, role_id)
+
+    def test_access_log_role_filter_has_no_blank_option(self):
+        from zango.api.platform.accesslogs.v1.views import AccessLogViewAPIV1
+        from zango.apps.accesslogs.models import AppAccessLog
+
+        app_user = self.create_app_user()
+        with schema_context(self.tenant.schema_name):
+            role = UserRoleModel.objects.get(name="app_login_user")
+            AppAccessLog.objects.create(username="a@x.com", attempt_type="login", is_login_successful=True, user=app_user, role=role)
+            AppAccessLog.objects.create(username="b@x.com", attempt_type="login", is_login_successful=True, user=app_user, role=None)
+            options = AccessLogViewAPIV1().get_dropdown_options()["role"]
+        self.assertEqual([o["label"] for o in options], ["app_login_user"])

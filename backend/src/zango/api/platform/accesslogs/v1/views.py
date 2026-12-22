@@ -114,7 +114,7 @@ class AccessLogViewAPIV1(ZangoGenericPlatformAPIView, ZangoAPIPagination):
             },
         ]
         role_list = list(
-            AppAccessLog.objects.all()
+            AppAccessLog.objects.filter(role__isnull=False)
             .values_list("role__id", "role__name")
             .order_by("role__name")
             .distinct()

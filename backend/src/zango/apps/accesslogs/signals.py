@@ -56,10 +56,14 @@ def user_logged_in_handler(sender, request, user, **kwargs):
                     user=user,
                 )
 
-                if getattr(request, "selected_role_id", ""):
-                    user_role = UserRoleModel.objects.filter(
-                        id=getattr(request, "selected_role_id")
-                    ).last()
+                # The older login flows set request.selected_role_id; Auth v2
+                # (/api/v1/appauth/...) stores the chosen role in the session
+                # before the user is logged in, so fall back to that.
+                role_id = getattr(request, "selected_role_id", None)
+                if not role_id and hasattr(request, "session"):
+                    role_id = request.session.get("role_id")
+                if role_id:
+                    user_role = UserRoleModel.objects.filter(id=role_id).last()
 
                 if user_role:
                     access_log.role = user_role
