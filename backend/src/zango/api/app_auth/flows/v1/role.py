@@ -4,10 +4,32 @@ from allauth.account.stages import LoginStageController, RoleSelectionStage
 from allauth.headless.base import response
 from allauth.headless.base.views import APIView
 
+from django.core.exceptions import ValidationError
 from django.http import HttpResponse
 
-from zango.apps.appauth.models import UserRoleModel
 from zango.core.api import ZangoGenericAppAPIView, get_api_response
+
+
+def _error_response(message, status=400):
+    resp = {
+        "status": status,
+        "errors": [
+            {
+                "message": message,
+            }
+        ],
+    }
+    return HttpResponse(json.dumps(resp), status=status)
+
+
+def get_assigned_active_role(user, role_id):
+    """Return the active role assigned to the user for the given id, else None."""
+    if user is None or not role_id:
+        return None
+    try:
+        return user.roles.filter(id=role_id, is_active=True).first()
+    except (ValueError, TypeError, ValidationError):
+        return None
 
 
 class UserRoleViewAPIV1(APIView):
@@ -27,30 +49,16 @@ class UserRoleViewAPIV1(APIView):
         return response.AuthenticationResponse(self.request)
 
     def post(self, request, *args, **kwargs):
-        role = request.GET.get("role")
+        role_id = request.GET.get("role")
+        if role_id is None:
+            return _error_response("user role not specified", status=400)
+        user = self.stage.login.user
+        role = get_assigned_active_role(user, role_id)
         if role is None:
-            resp = {
-                "status": 400,
-                "errors": [
-                    {
-                        "message": "user role not specified",
-                    }
-                ],
-            }
-            return HttpResponse(json.dumps(resp), status=400)
-        try:
-            UserRoleModel.objects.get(id=role)
-        except UserRoleModel.DoesNotExist:
-            resp = {
-                "status": 400,
-                "errors": [
-                    {
-                        "message": "specified user role does not exist",
-                    }
-                ],
-            }
-            return HttpResponse(json.dumps(resp), status=400)
-        request.session["role_id"] = role
+            return _error_response(
+                "user is not assigned the specified role", status=403
+            )
+        request.session["role_id"] = role.id
         response = self.respond_next_stage()
         return get_api_response(
             success=True,
@@ -61,30 +69,15 @@ class UserRoleViewAPIV1(APIView):
 
 class SwitchRoleAPIV1(ZangoGenericAppAPIView):
     def post(self, request, *args, **kwargs):
-        role = request.GET.get("role")
+        role_id = request.GET.get("role")
+        if role_id is None:
+            return _error_response("user role not specified", status=400)
+        role = get_assigned_active_role(request.user, role_id)
         if role is None:
-            resp = {
-                "status": 400,
-                "errors": [
-                    {
-                        "message": "user role not specified",
-                    }
-                ],
-            }
-            return HttpResponse(json.dumps(resp), status=400)
-        try:
-            UserRoleModel.objects.get(id=role)
-        except UserRoleModel.DoesNotExist:
-            resp = {
-                "status": 400,
-                "errors": [
-                    {
-                        "message": "specified user role does not exist",
-                    }
-                ],
-            }
-            return HttpResponse(json.dumps(resp), status=400)
-        request.session["role_id"] = role
+            return _error_response(
+                "user is not assigned the specified role", status=403
+            )
+        request.session["role_id"] = role.id
         return get_api_response(
             success=True,
             response_content={"message": "switched role"},

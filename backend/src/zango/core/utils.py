@@ -421,7 +421,16 @@ def get_auth_priority(
     if user_role is None:
         if getattr(request, "session", None):
             if request.session.get("role_id"):
-                user_role = UserRoleModel.objects.get(id=request.session["role_id"])
+                user_role = UserRoleModel.objects.filter(
+                    id=request.session["role_id"]
+                ).first()
+                if user_role and (
+                    user
+                    and not user.is_anonymous
+                    and hasattr(user, "roles")
+                    and not user.roles.filter(id=user_role.id, is_active=True).exists()
+                ):
+                    user_role = None
         else:
             user_role = get_current_role()
         if user_role is None:

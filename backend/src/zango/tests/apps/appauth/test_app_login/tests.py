@@ -107,3 +107,45 @@ class ZangoAppLoginTest(ZangoAppBaseTestCase):
         # now user has permission to this view.
         res = self.client.get("/login_app/dummy/")
         self.assertEqual(res.status_code, 200)
+
+    def test_switch_role_rejects_unassigned_role(self):
+        app_user = self.create_app_user()
+        self.sync_policies()
+        self.client = ZangoClient(self.tenant)
+        self.client.user = app_user
+
+        app_login_role_id = app_user.roles.filter(
+            name="app_login_user"
+        ).values_list("id", flat=True)[0]
+        unassigned_role_id = UserRoleModel.objects.filter(
+            name="different_view_user"
+        ).values_list("id", flat=True)[0]
+
+        session = self.client.session
+        session["role_id"] = app_login_role_id
+        session.save()
+
+        logged_in = self.client.login(
+            username="test_login_user@gmail.com", password="#Testpass123"
+        )
+        if not logged_in:
+            raise Exception("Unable to login user.")
+
+        # Attempting to switch to a role the user does not hold is rejected.
+        res = self.client.post(
+            f"/api/v1/appauth/role/switch/?role={unassigned_role_id}"
+        )
+        self.assertEqual(res.status_code, 403)
+
+        # The session role is unchanged and the gated view stays forbidden.
+        self.assertEqual(self.client.session["role_id"], app_login_role_id)
+        res = self.client.get("/login_app/dummy/")
+        self.assertEqual(res.status_code, 403)
+
+        # Switching to a role the user does hold still succeeds.
+        res = self.client.post(
+            f"/api/v1/appauth/role/switch/?role={app_login_role_id}"
+        )
+        self.assertEqual(res.status_code, 200)
+        res = self.client.get("/login_app/customer/")
+        self.assertEqual(res.status_code, 200)
