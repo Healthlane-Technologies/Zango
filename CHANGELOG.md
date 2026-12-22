@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0b10] - 2026-12-22
+
+### Fixed
+
+* Check that a user holds a role, and that the role is active, before letting them select or switch to it, and drop a session role the user no longer holds [(#627)](https://github.com/Healthlane-Technologies/Zango/pull/627)
+
 ## [1.2.0b9] - 2026-09-03
 
 ### Fixed
