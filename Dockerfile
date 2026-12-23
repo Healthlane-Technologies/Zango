@@ -56,7 +56,7 @@ RUN if [ "$TARGETARCH" = "arm64" ]; then \
 WORKDIR /zango
 
 # Install Python dependencies
-RUN pip install --upgrade 'sentry-sdk[django]'
+RUN pip install 'sentry-sdk[django]==2.66.1'
 COPY backend/requirements/base.txt /backend/requirements/base.txt
 RUN pip install -r /backend/requirements/base.txt
 
