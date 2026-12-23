@@ -7,6 +7,7 @@ from allauth.headless.base.views import APIView
 from django.core.exceptions import ValidationError
 from django.http import HttpResponse
 
+from zango.apps.accesslogs.signals import record_role_switch
 from zango.core.api import ZangoGenericAppAPIView, get_api_response
 
 
@@ -78,6 +79,7 @@ class SwitchRoleAPIV1(ZangoGenericAppAPIView):
                 "user is not assigned the specified role", status=403
             )
         request.session["role_id"] = role.id
+        record_role_switch(request, request.user, role)
         return get_api_response(
             success=True,
             response_content={"message": "switched role"},
