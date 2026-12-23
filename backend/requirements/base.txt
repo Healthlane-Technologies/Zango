@@ -74,6 +74,7 @@ opentelemetry-util-http==0.43b0
 packaging==24.1
 pandas==2.3.0
 pdfkit==1.0.0
+pgvector==0.5.1
 phonenumberslite==8.13.23
 pluginbase==1.0.1
 pre-commit==3.8.0
