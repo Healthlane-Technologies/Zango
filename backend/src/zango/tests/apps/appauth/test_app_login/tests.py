@@ -199,6 +199,9 @@ class ZangoAppLoginTest(ZangoAppBaseTestCase):
             options = AccessLogViewAPIV1().get_dropdown_options()["role"]
         self.assertEqual([o["label"] for o in options], ["app_login_user"])
 
+    # The Auth v2 login API rate-limits through Django's cache, which is Redis in
+    # settings; CI has no Redis, so use an in-memory cache for this test.
+    @override_settings(CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}})
     def test_role_switch_is_logged(self):
         import json
 
