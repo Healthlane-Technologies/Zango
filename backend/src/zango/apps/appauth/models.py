@@ -570,7 +570,10 @@ class AppUserModel(
 
         # Get active sessions from AppAccessLog
         active_sessions = AppAccessLog.objects.filter(
-            user=self, is_login_successful=True, session_expired_at__isnull=True
+            user=self,
+            attempt_type="login",
+            is_login_successful=True,
+            session_expired_at__isnull=True,
         ).order_by("-attempt_time")
 
         for session in active_sessions:

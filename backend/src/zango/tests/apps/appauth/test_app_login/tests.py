@@ -239,3 +239,6 @@ class ZangoAppLoginTest(ZangoAppBaseTestCase):
         self.assertIsNotNone(log)
         self.assertEqual(log.role_id, other_role.id)
         self.assertTrue(log.is_login_successful)
+
+        # A role switch is not a new session: the user still has one active session.
+        self.assertEqual(len(app_user.get_active_sessions()["sessions"]), 1)
