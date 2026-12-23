@@ -198,3 +198,41 @@ class ZangoAppLoginTest(ZangoAppBaseTestCase):
             AppAccessLog.objects.create(username="b@x.com", attempt_type="login", is_login_successful=True, user=app_user, role=None)
             options = AccessLogViewAPIV1().get_dropdown_options()["role"]
         self.assertEqual([o["label"] for o in options], ["app_login_user"])
+
+    def test_role_switch_is_logged(self):
+        import json
+
+        from zango.apps.accesslogs.models import AppAccessLog
+        from zango.middleware.request import _request_local
+
+        # An earlier test can leave its request in Zango's thread-local store,
+        # pointing at a role that no longer exists.
+        _request_local.__dict__.clear()
+
+        app_user = self.create_app_user()
+        connection.set_tenant(self.tenant)
+        other_role = UserRoleModel.objects.get(name="different_view_user")
+        login_role_id = UserRoleModel.objects.get(name="app_login_user").id
+        app_user.add_roles([login_role_id, other_role.id])  # add_roles replaces the roles
+
+        client = ZangoClient(self.tenant)
+        res = client.post(
+            "/api/v1/appauth/login/",
+            data=json.dumps({"email": "test_login_user@gmail.com", "password": "#Testpass123"}),
+            content_type="application/json",
+        )
+        res = client.post(
+            f"/api/v1/appauth/role/set/?role={login_role_id}",
+            data="{}",
+            content_type="application/json",
+        )
+        self.assertEqual(res.status_code, 200)
+
+        res = client.post(f"/api/v1/appauth/role/switch/?role={other_role.id}")
+        self.assertEqual(res.status_code, 200)
+
+        connection.set_tenant(self.tenant)
+        log = AppAccessLog.objects.filter(user=app_user, attempt_type="switch_role").order_by("-id").first()
+        self.assertIsNotNone(log)
+        self.assertEqual(log.role_id, other_role.id)
+        self.assertTrue(log.is_login_successful)
