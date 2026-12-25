@@ -531,6 +531,28 @@ def get_app_token_ttl(user=None, user_role=None, tenant=None):
     return None if ttl == 0 else timedelta(seconds=ttl)
 
 
+def get_app_max_concurrent_sessions(
+    request=None, user=None, user_role=None, tenant=None
+):
+    """Resolve ``session_policy.max_concurrent_sessions`` using the standard auth
+    precedence (user > user_role > tenant).
+
+    Returns a positive int, or ``None`` for "no limit". Absent, ``0`` and anything
+    that isn't a positive int (e.g. an empty value saved from the UI) mean no limit.
+    """
+    session_policy = get_auth_priority(
+        policy="session_policy",
+        request=request,
+        user=user,
+        user_role=user_role,
+        tenant=tenant,
+    )
+    limit = (session_policy or {}).get("max_concurrent_sessions")
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
+        return None
+    return limit
+
+
 # How long the "session expiring" warning should show for when an app/role
 # configures a logout time short enough that the inherited warning wouldn't fit
 # inside it. Only used to derive a warning, never to override a configured one.
