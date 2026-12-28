@@ -123,6 +123,16 @@ class ZangoAppLoginTest(ZangoAppBaseTestCase):
         res = self.client.post("/app/view/?action=post_multiple_files")
         self.assertEqual(res.status_code, 200)
 
+    def test_internal_request_files_as_name_bytes_tuples(self):
+        self.sync_policies()
+        self.client = ZangoClient(self.tenant)
+
+        res = self.client.post("/app/view/?action=post_file_tuple")
+        self.assertEqual(res.status_code, 200)
+
+        res = self.client.post("/app/view/?action=post_multiple_files_tuple")
+        self.assertEqual(res.status_code, 200)
+
     def test_internal_request_form_data_multipart(self):
         self.sync_policies()
         self.client = ZangoClient(self.tenant)

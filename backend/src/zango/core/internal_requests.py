@@ -127,49 +127,73 @@ def process_internal_request(request, tenant, **kwargs) -> HttpResponse:
     return response
 
 
+def _as_upload(field_name, value):
+    """
+    Turn one `files` value into (file_obj, file_name, content_type).
+
+    Accepts every form that `requests` accepts for `files`, so a call works the
+    same whether Zango routes it in-process or it goes over the network:
+      - an open file object (with .name)
+      - (file_name, data)
+      - (file_name, data, content_type)
+      - (file_name, data, content_type, headers)
+      - bare bytes / str
+    `data` may be bytes, str or a file object.
+    """
+    file_name = content_type = None
+    if isinstance(value, (tuple, list)):
+        file_name = value[0]
+        data = value[1] if len(value) > 1 else b""
+        if len(value) > 2:
+            content_type = value[2]
+    else:
+        data = value
+        file_name = getattr(value, "name", None)
+
+    if isinstance(data, str):
+        data = data.encode("utf-8")
+    if isinstance(data, (bytes, bytearray)):
+        data = io.BytesIO(data)
+    elif not hasattr(data, "seek"):
+        # e.g. a non-seekable stream: read it into memory
+        data = io.BytesIO(data.read() if hasattr(data, "read") else bytes(data))
+
+    if not file_name:
+        file_name = getattr(data, "name", None) or field_name
+    if content_type is None:
+        content_type = mimetypes.guess_type(str(file_name))[0]
+    return data, file_name, content_type
+
+
 def process_uploaded_files(request, files):
     """
     Process and add uploaded files to the request object.
 
     Args:
         request: The Django request object
-        files: Files to process (list or dict)
+        files: Files to process (list or dict), in any form `requests` accepts
     """
     if not files:
         return
 
-    if isinstance(files, list):
-        uploaded_files = {}
+    if isinstance(files, dict):
+        items = list(files.items())
+    else:
+        items = []
         for file_info in files:
-            try:
-                field_name, (file_name, file_obj, content_type) = file_info
-            except ValueError:
+            if len(file_info) == 3:
+                # legacy Zango form: (field_name, file_obj, content_type)
                 field_name, file_obj, content_type = file_info
-                file_name = file_obj.name
-
-            # Create an InMemoryUploadedFile object
-            uploaded_file = create_in_memory_uploaded_file(
-                file_obj, field_name, file_name, content_type
-            )
-
-            # Add the file to the dictionary
-            if field_name in uploaded_files:
-                uploaded_files[field_name].append(uploaded_file)
+                items.append((field_name, (getattr(file_obj, "name", field_name), file_obj, content_type)))
             else:
-                uploaded_files[field_name] = [uploaded_file]
+                items.append((file_info[0], file_info[1]))
 
-        # Add the files to request.FILES
-        for field_name, file_list in uploaded_files.items():
-            for file in file_list:
-                request.FILES.appendlist(field_name, file)
-
-    elif isinstance(files, dict):
-        for field_name, file_obj in files.items():
-            content_type = mimetypes.guess_type(file_obj.name)[0]
-            uploaded_file = create_in_memory_uploaded_file(
-                file_obj, field_name, file_obj.name, content_type
-            )
-            request.FILES[field_name] = uploaded_file
+    for field_name, value in items:
+        file_obj, file_name, content_type = _as_upload(field_name, value)
+        uploaded_file = create_in_memory_uploaded_file(
+            file_obj, field_name, file_name, content_type
+        )
+        request.FILES.appendlist(field_name, uploaded_file)
 
 
 def create_in_memory_uploaded_file(file_obj, field_name, file_name, content_type):
