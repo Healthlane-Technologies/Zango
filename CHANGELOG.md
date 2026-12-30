@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0b11] - 2026-12-30
+
+### Fixed
+
+* Sign SAML login tokens with `SECRET_KEY` instead of the public request id, and accept a token only for the request it was issued for [(#640)](https://github.com/Healthlane-Technologies/Zango/pull/640)
+* Pin `sentry-sdk` to 2.66.1 [(#638)](https://github.com/Healthlane-Technologies/Zango/pull/638)
+
 ## [1.2.0b10] - 2026-12-22
 
 ### Fixed
