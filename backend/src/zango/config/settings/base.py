@@ -411,6 +411,7 @@ def setup_settings(settings, BASE_DIR):
         SECURE_PROXY_SSL_HEADER=(list, []),
         SENTRY_DSN=(str, ""),
         AWS_CLOUDFRONT_DOMAIN=(str, ""),
+        PGVECTOR_ENABLED=(bool, False),
     )
     environ.Env.read_env(os.path.join(BASE_DIR.parent, ".env"))
 
@@ -636,6 +637,10 @@ def setup_settings(settings, BASE_DIR):
     settings.RECAPTCHA_PRIVATE_KEY = env("RECAPTCHA_PRIVATE_KEY")
 
     settings.HEALTH_CHECK_URL = env("HEALTH_CHECK_URL")
+
+    # Optional pgvector support (zango.core.pgvector). When true, migrations
+    # create the "vector" extension in the public schema automatically.
+    settings.PGVECTOR_ENABLED = env("PGVECTOR_ENABLED")
 
     settings.SECURE_PROXY_SSL_HEADER = tuple(env("SECURE_PROXY_SSL_HEADER"))
     settings.SENTRY_DSN = env("SENTRY_DSN")
