@@ -19,6 +19,21 @@ from zango.core.api import get_api_response
 from zango.core.utils import get_auth_priority
 
 
+SALT = "zango.saml.login"
+
+
+def sign_token(data, request_id):
+    # Signed with SECRET_KEY. The request id is public, so it must not be the key.
+    return signing.dumps({"request_id": request_id, "data": data}, salt=SALT)
+
+
+def read_token(token, request_id):
+    payload = signing.loads(token, salt=SALT, max_age=300)
+    if payload.get("request_id") != request_id:
+        raise signing.BadSignature("Token belongs to another request")
+    return payload["data"]
+
+
 def metadata(request, *args, **kwargs):
     saml_client_id = int(kwargs.get("saml_client_id", 0))
     try:
@@ -112,7 +127,7 @@ def acs(request, *args, **kwargs):
                 "nameid": email,
             }
             return HttpResponseRedirect(
-                redirect_to=f"/app/login/?token={signing.dumps(resp, key=in_response_to)}&request_id={in_response_to}"
+                redirect_to=f"/app/login/?token={sign_token(resp, in_response_to)}&request_id={in_response_to}"
             )
         request.session["saml"] = True
         login = Login(
@@ -131,10 +146,10 @@ def acs(request, *args, **kwargs):
         enhanced_resp = AuthenticationResponse(request)
         resp_data = json.loads(enhanced_resp.content.decode("utf-8"))
         return HttpResponseRedirect(
-            f"/app/login/?token={signing.dumps(resp_data, key=in_response_to)}&request_id={in_response_to}"
+            f"/app/login/?token={sign_token(resp_data, in_response_to)}&request_id={in_response_to}"
         )
     else:
-        url = f"/app/login/?token={signing.dumps({'error': errors}, key=in_response_to)}&request_id={in_response_to}"
+        url = f"/app/login/?token={sign_token({'error': errors}, in_response_to)}&request_id={in_response_to}"
         return HttpResponseRedirect(url)
 
 
@@ -151,7 +166,7 @@ class SAMLOpsApi(APIView, SAMLLoginMixin):
             )
             if len(last_requests) > 0:
                 try:
-                    email = signing.loads(token, key=request_id, max_age=300)
+                    email = read_token(token, request_id)
                     try:
                         user = AppUserModel.objects.get(email__iexact=email)
                         if user.is_active:
@@ -184,7 +199,7 @@ class SAMLOpsApi(APIView, SAMLLoginMixin):
         elif action == "get_metadata":
             token = request.GET.get("token", "")
             request_id = request.GET.get("request_id", "")
-            meta = signing.loads(token, key=request_id, max_age=300)
+            meta = read_token(token, request_id)
             return get_api_response(True, meta, 200)
         return get_api_response(False, "error", 400)
 
