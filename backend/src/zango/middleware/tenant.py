@@ -115,10 +115,9 @@ class ZangoTenantMainMiddleware(TenantMainMiddleware):
         # Suspend guard — short-circuit any request to a suspended tenant.
         # Health check + platform-admin routes are exempt so the load
         # balancer stays green and operators can still unsuspend.
-        if (
-            getattr(tenant, "status", None) == "suspended"
-            and not self._is_suspend_exempt(request)
-        ):
+        if getattr(
+            tenant, "status", None
+        ) == "suspended" and not self._is_suspend_exempt(request):
             return render(
                 request,
                 "tenancy/app_suspended.html",
@@ -130,12 +129,20 @@ class ZangoTenantMainMiddleware(TenantMainMiddleware):
 
         return self.get_response(request)
 
+    def process_view(self, request, view_func, view_args, view_kwargs):
+        """Hide the Django admin on app domains, whatever path it is mounted at."""
+        if (
+            "admin" in request.resolver_match.app_names
+            and request.tenant.schema_name != get_public_schema_name()
+            and not settings.TENANT_ADMIN_ENABLED
+        ):
+            raise Http404
+
     @staticmethod
     def _is_suspend_exempt(request):
         """Whether this request bypasses the suspend guard."""
         return any(
-            request.path.startswith(prefix)
-            for prefix in _SUSPEND_EXEMPT_PATH_PREFIXES
+            request.path.startswith(prefix) for prefix in _SUSPEND_EXEMPT_PATH_PREFIXES
         )
 
     def no_tenant_found(self, request, hostname):
