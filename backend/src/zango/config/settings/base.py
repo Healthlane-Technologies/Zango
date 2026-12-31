@@ -6,6 +6,8 @@ import environ
 
 from celery.schedules import crontab
 
+from django.core.exceptions import ImproperlyConfigured
+
 import zango
 import zango.apps.tasks.tasks  # noqa
 
@@ -114,6 +116,7 @@ MIDDLEWARE = [
     # 'zango.middleware.middleware.SetUserRoleMiddleWare',
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "zango.middleware.frame_ancestors.FrameAncestorsMiddleware",
     "debug_toolbar.middleware.DebugToolbarMiddleware",
     "zango.middleware.tenant.TimezoneMiddleware",
     "zango.apps.auditlogs.middleware.AuditlogMiddleware",
@@ -236,7 +239,7 @@ CELERY_BEAT_SCHEDULE = {
     },
 }
 
-X_FRAME_OPTIONS = "ALLOW"
+X_FRAME_OPTIONS = "SAMEORIGIN"
 
 PACKAGE_BUCKET_NAME = "zelthy3-packages"
 
@@ -367,6 +370,7 @@ def setup_settings(settings, BASE_DIR):
         CORS_ALLOWED_ORIGIN_REGEXES=(list, []),
         CORS_ALLOW_ALL_ORIGINS=(bool, False),
         CSRF_TRUSTED_ORIGINS=(list, ["http://localhost:1443", "http://localhost:8000"]),
+        X_FRAME_OPTIONS=(str, "SAMEORIGIN"),
         AXES_BEHIND_REVERSE_PROXY=(bool, False),
         AXES_FAILURE_LIMIT=(int, 6),
         AXES_LOCK_OUT_AT_FAILURE=(bool, True),
@@ -483,6 +487,12 @@ def setup_settings(settings, BASE_DIR):
     settings.CSRF_TRUSTED_ORIGINS = env(
         "CSRF_TRUSTED_ORIGINS"
     )  # Change according to domain configured
+
+    # Clickjacking protection. Browsers only understand DENY and SAMEORIGIN;
+    # any other value (e.g. "ALLOW") is ignored and leaves pages frameable.
+    settings.X_FRAME_OPTIONS = env("X_FRAME_OPTIONS").upper()
+    if settings.X_FRAME_OPTIONS not in ("DENY", "SAMEORIGIN"):
+        raise ImproperlyConfigured("X_FRAME_OPTIONS must be DENY or SAMEORIGIN")
 
     settings.LANGUAGE_CODE = env("LANGUAGE_CODE")
     settings.TIME_ZONE = env("TIME_ZONE")

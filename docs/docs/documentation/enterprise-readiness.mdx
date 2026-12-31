@@ -49,6 +49,8 @@ Zango prioritizes security as a first-class feature, providing robust mechanisms
 -   Uses prepared statements and ORM protections to guard against SQL injection vulnerabilities.
 #### **4. Clickjacking Protection**
 -   Implements `X-Frame-Options` headers to prevent clickjacking attacks.
+-   `X-Frame-Options` defaults to `SAMEORIGIN`. Set the `X_FRAME_OPTIONS` environment variable to `DENY` to block all framing; other values are rejected at startup.
+-   Also sends a `Content-Security-Policy: frame-ancestors` directive allowing the page's own origin and the platform domain (so the App Panel can embed app pages), or `'none'` when `X_FRAME_OPTIONS` is `DENY`.
 #### **5. Secure Cookies**
 -   Sets secure and `HttpOnly` flags for cookies to prevent JavaScript access and ensure they are transmitted only over HTTPS.
 ----------
