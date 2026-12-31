@@ -341,6 +341,9 @@ AWS_STATIC_STORAGE_LOCATION = "static"  # Prefix added to all the files uploaded
 
 TENANT_LIMIT_SET_CALLS = True
 
+# Serve the Django admin on app domains as well.
+TENANT_ADMIN_ENABLED = False
+
 ACCOUNT_RATE_LIMITS = {"login_failed": False}
 ACCOUNT_LOGIN_BY_CODE_MAX_ATTEMPTS = float("inf")
 
@@ -360,6 +363,7 @@ def setup_settings(settings, BASE_DIR):
         SESSION_SECURITY_EXPIRE_AFTER=(int, 1800),
         INTERNAL_IPS=(list, []),
         ALLOWED_HOSTS=(list, ["*"]),
+        TENANT_ADMIN_ENABLED=(bool, False),
         CORS_ORIGIN_WHITELIST=(
             list,
             ["http://localhost:1443", "http://localhost:8000"],
@@ -420,6 +424,7 @@ def setup_settings(settings, BASE_DIR):
     settings.DEBUG = env("DEBUG")
 
     settings.ALLOWED_HOSTS = env("ALLOWED_HOSTS")
+    settings.TENANT_ADMIN_ENABLED = env("TENANT_ADMIN_ENABLED")
     project_name = env("PROJECT_NAME")
     settings.PROJECT_NAME = project_name
 
