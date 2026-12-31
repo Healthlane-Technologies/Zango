@@ -37,7 +37,7 @@ To begin using Zango through Docker installation, ensure that Docker and Docker 
    - `--project_dir`: Specifies the directory for project creation (Default: `zproject`).
    - `--build_core`: Builds the Zango library (Default: `False`).
    - `--platform_username`: The user email of the platform user (Default: `platform_admin@zango.dev`).
-   - `--platform_user_password`: The password for the platform user (Default: `Zango@123`).
+   - `--platform_user_password`: The password for the platform user. If omitted, a strong random password is generated and printed once at the end of setup; store it securely.
 
 #### 4. Navigate to ``project_dir`` to start the project.
 
@@ -57,8 +57,8 @@ Once ready, you can access the platform in your browser at:
 
 [http://localhost:8000/platform](http://localhost:8000/platform)
 
-To log in to the platform, use the default credentials below or the credentials you specified when running the   
-``python setup_project.py`` command.
+To log in to the platform, use the credentials you specified when running the ``python setup_project.py`` command.
+If you did not pass them, use:
 
 - **Username:** `platform_admin@zango.dev`  
-- **Password:** `Zango@123`
+- **Password:** the random password printed at the end of ``python setup_project.py``
