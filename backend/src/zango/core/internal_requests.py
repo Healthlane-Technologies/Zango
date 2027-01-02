@@ -100,32 +100,31 @@ def process_internal_request(request, tenant, **kwargs) -> HttpResponse:
 
     request.tenant = tenant
     request.internal_routing = True
-    try:
-        connection.set_tenant(tenant)
+    connection.set_tenant(tenant)
 
-        # Initialize workspace
-        ws_module = import_module("zango.apps.dynamic_models.workspace.base")
-        ws_klass = getattr(ws_module, "Workspace")
-        ws = ws_klass(tenant, request)
-        ws.ready()
+    # Initialize workspace
+    ws_module = import_module("zango.apps.dynamic_models.workspace.base")
+    ws_klass = getattr(ws_module, "Workspace")
+    ws = ws_klass(tenant, request)
+    ws.ready()
 
-        # Match and execute view
-        view, resolve = ws.match_view(request)
-        if not view:
-            return HttpResponse(status=404)
+    # Match and execute view
+    view, resolve = ws.match_view(request)
+    if not view:
+        return HttpResponse(status=404)
 
-        # Update kwargs with captured URL parameters
-        captured_kwargs = getattr(resolve, "captured_kwargs", {})
-        if captured_kwargs:
-            kwargs.update(captured_kwargs)
+    # Update kwargs with captured URL parameters
+    captured_kwargs = getattr(resolve, "captured_kwargs", {})
+    if captured_kwargs:
+        kwargs.update(captured_kwargs)
 
-        # Remove request-specific kwargs that shouldn't be passed to the view
-        for key in ("data", "headers", "params", "files"):
-            kwargs.pop(key, None)
+    # Remove request-specific kwargs that shouldn't be passed to the view
+    for key in ("data", "headers", "params", "files"):
+        kwargs.pop(key, None)
 
-        return view(request, request.META["PATH_INFO"], **kwargs)
-    finally:
-        connection.set_tenant(original_tenant)
+    response = view(request, request.META["PATH_INFO"], **kwargs)
+    connection.set_tenant(original_tenant)
+    return response
 
 
 def process_uploaded_files(request, files):
