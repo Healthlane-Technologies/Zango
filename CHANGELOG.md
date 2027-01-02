@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0b12] - 2027-01-02
+
+### Added
+
+* New settings `CODE_REQUEST_RATE_LIMIT`, `LOGIN_CODE_RATE_LIMIT`, `MFA_VERIFY_RATE_LIMIT` and `AZURE_OIDC_TENANT_ID` [(#643)](https://github.com/Healthlane-Technologies/Zango/pull/643)
+
+### Fixed
+
+* Profile update saves only the name, profile picture and two-factor choice, and the auth config API changes only the two-factor choice; other fields are ignored [(#643)](https://github.com/Healthlane-Technologies/Zango/pull/643)
+* Limit wrong login codes (attempts follow `AXES_FAILURE_LIMIT`), codes sent per user for login, two-factor and password reset, login code checks per client IP, and wrong two-factor codes [(#643)](https://github.com/Healthlane-Technologies/Zango/pull/643)
+* Look up login codes only for the user who is signing in, and never give two stored codes the same value [(#643)](https://github.com/Healthlane-Technologies/Zango/pull/643)
+* Require access to the app for the App Panel APIs for secrets, code execution, AI, tasks, packages, releases, audit logs and access logs; the creator of an app gets access to it [(#643)](https://github.com/Healthlane-Technologies/Zango/pull/643)
+* Give the platform access token its own salt, tie it to one app and expire it after 30 minutes [(#643)](https://github.com/Healthlane-Technologies/Zango/pull/643)
+* App Panel OpenID login: single-use 60-second login token, signed state, redirect only to a path on the same host, and an optional Azure tenant check [(#643)](https://github.com/Healthlane-Technologies/Zango/pull/643)
+* Log out deactivated users [(#643)](https://github.com/Healthlane-Technologies/Zango/pull/643)
+
 ## [1.2.0b11] - 2026-12-30
 
 ### Fixed
