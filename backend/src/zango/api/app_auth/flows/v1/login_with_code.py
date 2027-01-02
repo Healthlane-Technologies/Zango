@@ -1,16 +1,22 @@
 import json
 
+from allauth.account.internal.stagekit import unstash_login
 from allauth.core.internal import ratelimit
 from allauth.headless.account.views import ConfirmLoginCodeView, RequestLoginCodeView
+from axes.decorators import axes_dispatch
 
 from django.conf import settings
 from django.db.models import Q
 from django.http import HttpResponse
+from django.utils.decorators import method_decorator
 
 from zango.apps.appauth.models import AppUserModel, OTPCode
 from zango.core.api import get_api_response
 
+from .limits import check_code_request_limit, get_client_address
 
+
+@method_decorator(axes_dispatch, name="dispatch")
 class RequestLoginCodeViewAPIV1(RequestLoginCodeView):
     def handle(self, request, *args, **kwargs):
         auth_config = request.tenant.auth_config
@@ -69,6 +75,10 @@ class RequestLoginCodeViewAPIV1(RequestLoginCodeView):
         return super().handle(request, *args, **kwargs)
 
     def post(self, request, *args, **kwargs):
+        # Only valid requests get here, so each one counted sends a code
+        too_many = check_code_request_limit(request, self.input._user, "login_code")
+        if too_many:
+            return too_many
         resp = super().post(request, *args, **kwargs)
         resp_data = json.loads(resp.content.decode("utf-8"))
         if resp.status_code == 401:
@@ -80,11 +90,15 @@ class RequestLoginCodeViewAPIV1(RequestLoginCodeView):
         )
 
 
+@method_decorator(axes_dispatch, name="dispatch")
 class ConfirmLoginCodeViewAPIV1(ConfirmLoginCodeView):
     def dispatch(self, request, *args, **kwargs):
         action = "zango_login_code"
         if request.method == "POST" and not ratelimit.consume(
-            request, action=action, config={action: settings.LOGIN_CODE_RATE_LIMIT}
+            request,
+            action=action,
+            config={action: settings.LOGIN_CODE_RATE_LIMIT},
+            key=get_client_address(request),
         ):
             response = {
                 "status": 429,
@@ -93,21 +107,21 @@ class ConfirmLoginCodeViewAPIV1(ConfirmLoginCodeView):
             return HttpResponse(json.dumps(response), status=429)
         data = json.loads(request.body)
         code = data.get("code")
-        if code:
-            try:
-                otp_code = OTPCode.objects.get(code=code, otp_type="login_code")
-                if not otp_code.is_valid():
-                    response = {
-                        "status": 400,
-                        "errors": [
-                            {
-                                "message": "Login code has expired or has already been used",
-                            }
-                        ],
-                    }
-                    return HttpResponse(json.dumps(response), status=400)
-            except OTPCode.DoesNotExist:
-                return super().dispatch(request, *args, **kwargs)
+        login = unstash_login(request, peek=True)
+        if code and login:
+            otp_code = OTPCode.objects.filter(
+                user=login.user, code=code, otp_type="login_code"
+            ).first()
+            if otp_code and not otp_code.is_valid():
+                response = {
+                    "status": 400,
+                    "errors": [
+                        {
+                            "message": "Login code has expired or has already been used",
+                        }
+                    ],
+                }
+                return HttpResponse(json.dumps(response), status=400)
         return super().dispatch(request, *args, **kwargs)
 
     def post(self, request, *args, **kwargs):

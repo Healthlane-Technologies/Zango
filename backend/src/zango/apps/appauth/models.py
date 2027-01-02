@@ -748,9 +748,12 @@ def generate_otp(otp_type, user=None, email=None, phone=None, expiry=300, digits
         min_value = 10 ** (digits - 1)
         max_value = 10**digits - 1
 
-        code = str(secrets.randbelow(max_value - min_value + 1) + min_value)
-        expires_at = timezone.now() + timezone.timedelta(seconds=expiry)
         OTPCode.objects.filter(user=user, otp_type=otp_type).delete()
+        code = str(secrets.randbelow(max_value - min_value + 1) + min_value)
+        # Codes are looked up by their value, so no two rows may share one
+        while OTPCode.objects.filter(code=code).exists():
+            code = str(secrets.randbelow(max_value - min_value + 1) + min_value)
+        expires_at = timezone.now() + timezone.timedelta(seconds=expiry)
         return OTPCode.objects.create(
             user=user,
             code=code,

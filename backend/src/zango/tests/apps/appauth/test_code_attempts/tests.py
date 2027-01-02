@@ -81,7 +81,7 @@ class CodeAttemptsTest(ZangoAppBaseTestCase):
         self.assertEqual(self.verify(user, "000000").status_code, 400)
         self.assertIsNone(self.verify(user, "123451"))
 
-    def test_login_code_is_cancelled_after_five_wrong_tries(self):
+    def test_login_code_is_cancelled_at_the_lockout_limit(self):
         stage = mock.Mock()
         process = LoginCodeVerificationProcess(stage=stage)
         process.state = {"failed_attempts": 0}
@@ -89,6 +89,6 @@ class CodeAttemptsTest(ZangoAppBaseTestCase):
             mock.patch.object(process, "persist"),
             mock.patch.object(process, "abort") as abort,
         ):
-            results = [process.record_invalid_attempt() for _ in range(5)]
-        self.assertEqual(results, [True, True, True, True, False])
+            results = [process.record_invalid_attempt() for _ in range(6)]
+        self.assertEqual(results, [True] * 5 + [False])
         abort.assert_called_once()

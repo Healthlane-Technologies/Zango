@@ -12,6 +12,8 @@ from zango.apps.appauth.tasks import send_otp
 from zango.core.api import get_api_response
 from zango.core.utils import get_auth_priority, mask_email, mask_phone_number
 
+from .limits import check_code_request_limit
+
 
 class GetMFACodeViewAPIV1(APIView):
     def get_user(self, username):
@@ -53,6 +55,10 @@ class GetMFACodeViewAPIV1(APIView):
                     ],
                 }
                 return HttpResponse(json.dumps(resp), status=400)
+
+            too_many = check_code_request_limit(request, login.user, "two_factor_auth")
+            if too_many:
+                return too_many
 
             if len(request.session.get("account_authentication_methods", [])) > 0:
                 latest_auth_method = request.session["account_authentication_methods"][

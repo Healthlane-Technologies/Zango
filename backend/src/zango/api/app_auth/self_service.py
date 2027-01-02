@@ -36,31 +36,17 @@ def update_own_account(request, allowed_fields):
     """
     Applies an update that users make to their own account.
 
-    Returns an error message when the request has fields outside `allowed_fields`.
+    Only `allowed_fields` are saved. Other fields are ignored, since forms may send
+    the whole profile back.
     """
     data = request.data
     if not isinstance(data, Mapping) and not hasattr(data, "getlist"):
         return {"success": False, "message": "Invalid request"}
 
-    # Forms may send the whole profile back, so unchanged values are fine
-    unchanged = {
-        field
-        for field in ("email", "mobile")
-        if field in data and str(data[field]) == str(getattr(request.user, field) or "")
-    }
-    refused = sorted(
-        set(data) - set(allowed_fields) - unchanged - {"csrfmiddlewaretoken"}
-    )
-    if refused:
-        return {
-            "success": False,
-            "message": f"These fields cannot be changed here: {', '.join(refused)}",
-        }
-
     update = QueryDict(mutable=True)
-    if data.get("name"):
+    if "name" in allowed_fields and data.get("name"):
         update["name"] = data["name"]
-    if data.get("auth_config"):
+    if "auth_config" in allowed_fields and data.get("auth_config"):
         try:
             auth_config = _clean_auth_config(
                 data["auth_config"], request.user.auth_config

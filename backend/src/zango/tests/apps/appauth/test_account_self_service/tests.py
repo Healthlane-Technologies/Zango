@@ -48,7 +48,7 @@ class AccountSelfServiceTest(ZangoAppBaseTestCase):
         self.assertEqual(str(self.user.mobile), "+919876543210")
         self.assertTrue(self.user.check_password(PASSWORD))
 
-    def test_protected_fields_are_refused(self):
+    def test_protected_fields_are_ignored(self):
         payloads = [
             {"roles": self.admin_role.id},
             {"is_active": "false"},
@@ -62,10 +62,19 @@ class AccountSelfServiceTest(ZangoAppBaseTestCase):
             for payload in payloads:
                 for fmt in ("multipart", "json"):
                     with self.subTest(view=view.__name__, payload=payload, fmt=fmt):
+                        app_objects = self.user.app_objects
                         response = self.put(view, payload, fmt)
-                        self.assertEqual(response.status_code, 400)
+                        self.assertEqual(response.status_code, 200)
                         self.assert_unchanged()
-                        self.assertEqual(self.user.name, "John Doe")
+                        self.assertEqual(self.user.app_objects, app_objects)
+
+    def test_name_is_saved_when_other_fields_are_ignored(self):
+        payload = {"name": "New Name", "roles": self.admin_role.id}
+        self.assertEqual(self.put(AppAuthConfigViewAPIV1, payload).status_code, 200)
+        self.assertEqual(self.user.name, "John Doe")
+        self.assertEqual(self.put(ProfileViewAPIV1, payload).status_code, 200)
+        self.assertEqual(self.user.name, "New Name")
+        self.assert_unchanged()
 
     def test_unchanged_email_and_mobile_are_accepted(self):
         response = self.put(
