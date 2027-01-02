@@ -6,7 +6,7 @@ from django.utils.decorators import method_decorator
 from zango.api.platform.accesslogs.v1.serializers import AccessLogSerializerModel
 from zango.apps.accesslogs.models import AppAccessLog
 from zango.apps.shared.tenancy.models import TenantModel
-from zango.core.api import ZangoGenericPlatformAPIView, get_api_response
+from zango.core.api import ZangoPlatformAppAPIView, get_api_response
 from zango.core.api.utils import ZangoAPIPagination
 from zango.core.common_utils import set_app_schema_path
 from zango.core.time_utils import process_timestamp
@@ -14,7 +14,7 @@ from zango.core.utils import get_search_columns
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class AccessLogViewAPIV1(ZangoGenericPlatformAPIView, ZangoAPIPagination):
+class AccessLogViewAPIV1(ZangoPlatformAppAPIView, ZangoAPIPagination):
     pagination_class = ZangoAPIPagination
 
     def process_id(self, id):

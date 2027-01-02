@@ -1,7 +1,6 @@
-from django.core import signing
-
+from zango.apps.dynamic_models.permissions import make_platform_access_token
 from zango.apps.shared.tenancy.models import Domain, TenantModel
-from zango.core.api import ZangoGenericPlatformAPIView, get_api_response
+from zango.core.api import ZangoPlatformAppAPIView, get_api_response
 from zango.core.api.utils import ZangoAPIPagination
 from zango.core.package_utils import (
     get_all_packages,
@@ -10,7 +9,7 @@ from zango.core.package_utils import (
 )
 
 
-class PackagesViewAPIV1(ZangoGenericPlatformAPIView, ZangoAPIPagination):
+class PackagesViewAPIV1(ZangoPlatformAppAPIView, ZangoAPIPagination):
     pagination_class = ZangoAPIPagination
 
     def get_app_obj(self, app_uuid):
@@ -29,8 +28,8 @@ class PackagesViewAPIV1(ZangoGenericPlatformAPIView, ZangoAPIPagination):
                 return get_api_response(False, resp, status)
 
             try:
-                token = signing.dumps(
-                    request.user.id,
+                token = make_platform_access_token(
+                    request.user.platform_user.id, tenant
                 )
                 url = get_package_configuration_url(
                     request, tenant, request.GET.get("package_name")

@@ -342,7 +342,8 @@ AWS_STATIC_STORAGE_LOCATION = "static"  # Prefix added to all the files uploaded
 TENANT_LIMIT_SET_CALLS = True
 
 ACCOUNT_RATE_LIMITS = {"login_failed": False}
-ACCOUNT_LOGIN_BY_CODE_MAX_ATTEMPTS = float("inf")
+# The code is cancelled on the same try that locks the account
+ACCOUNT_LOGIN_BY_CODE_MAX_ATTEMPTS = AXES_FAILURE_LIMIT
 
 
 def setup_settings(settings, BASE_DIR):
@@ -394,7 +395,11 @@ def setup_settings(settings, BASE_DIR):
         GOOGLE_OIDC_ENABLE=(bool, False),
         AZURE_OIDC_CLIENT_ID=(str, ""),
         AZURE_OIDC_CLIENT_SECRET=(str, ""),
+        AZURE_OIDC_TENANT_ID=(str, ""),
         AZURE_OIDC_ENABLE=(bool, False),
+        CODE_REQUEST_RATE_LIMIT=(str, "5/10m/key"),
+        LOGIN_CODE_RATE_LIMIT=(str, "30/m/key"),
+        MFA_VERIFY_RATE_LIMIT=(str, "5/5m/key"),
         FIELD_ENCRYPTION_KEY=(str, ""),
         ZANGO_TOKEN_TTL=(int, 86400),
         PASSWORD_RECOVERY_TOKEN_EXPIRY=(int, 3600 * 2),
@@ -528,6 +533,7 @@ def setup_settings(settings, BASE_DIR):
 
     settings.AXES_BEHIND_REVERSE_PROXY = env("AXES_BEHIND_REVERSE_PROXY")
     settings.AXES_FAILURE_LIMIT = env("AXES_FAILURE_LIMIT")
+    settings.ACCOUNT_LOGIN_BY_CODE_MAX_ATTEMPTS = env("AXES_FAILURE_LIMIT")
     settings.AXES_LOCK_OUT_AT_FAILURE = env("AXES_LOCK_OUT_AT_FAILURE")
     settings.AXES_COOLOFF_TIME = timedelta(seconds=env("AXES_COOLOFF_TIME"))
 
@@ -624,7 +630,12 @@ def setup_settings(settings, BASE_DIR):
     settings.GOOGLE_OIDC_ENABLE = env("GOOGLE_OIDC_ENABLE")
     settings.AZURE_OIDC_CLIENT_ID = env("AZURE_OIDC_CLIENT_ID")
     settings.AZURE_OIDC_CLIENT_SECRET = env("AZURE_OIDC_CLIENT_SECRET")
+    settings.AZURE_OIDC_TENANT_ID = env("AZURE_OIDC_TENANT_ID")
     settings.AZURE_OIDC_ENABLE = env("AZURE_OIDC_ENABLE")
+
+    settings.CODE_REQUEST_RATE_LIMIT = env("CODE_REQUEST_RATE_LIMIT")
+    settings.LOGIN_CODE_RATE_LIMIT = env("LOGIN_CODE_RATE_LIMIT")
+    settings.MFA_VERIFY_RATE_LIMIT = env("MFA_VERIFY_RATE_LIMIT")
 
     settings.FIELD_ENCRYPTION_KEY = env("FIELD_ENCRYPTION_KEY")
 

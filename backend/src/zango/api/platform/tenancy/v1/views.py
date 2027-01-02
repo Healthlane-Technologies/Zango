@@ -108,6 +108,7 @@ class AppViewAPIV1(ZangoGenericPlatformAPIView):
         try:
             data = request.data
             app_template = data.get("app_template", None)
+            platform_user = request.user.platform_user
             app_template_name = None
             run_migrations = False
             if app_template:
@@ -129,6 +130,8 @@ class AppViewAPIV1(ZangoGenericPlatformAPIView):
                 status="staged",
                 run_migrations=run_migrations,
             )
+            if not platform_user.is_superadmin:
+                platform_user.apps.add(app)
             result = {
                 "message": "App Launch Initiated Successfully",
                 "app_uuid": str(app.uuid),

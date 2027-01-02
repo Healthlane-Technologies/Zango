@@ -7,7 +7,7 @@ from django.utils.decorators import method_decorator
 from zango.apps.dynamic_models.workspace.base import Workspace
 from zango.apps.shared.tenancy.models import TenantModel
 from zango.apps.tasks.models import AppTask
-from zango.core.api import TenantMixin, ZangoGenericPlatformAPIView, get_api_response
+from zango.core.api import TenantMixin, ZangoPlatformAppAPIView, get_api_response
 from zango.core.api.utils import ZangoAPIPagination
 from zango.core.common_utils import set_app_schema_path
 from zango.core.utils import get_search_columns
@@ -16,7 +16,7 @@ from .serializers import TaskSerializer
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class AppTaskView(ZangoGenericPlatformAPIView, ZangoAPIPagination, TenantMixin):
+class AppTaskView(ZangoPlatformAppAPIView, ZangoAPIPagination, TenantMixin):
     pagination_class = ZangoAPIPagination
 
     def get_queryset(self, search, columns={}):
@@ -92,7 +92,7 @@ class AppTaskView(ZangoGenericPlatformAPIView, ZangoAPIPagination, TenantMixin):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class AppTaskDetailView(ZangoGenericPlatformAPIView, TenantMixin):
+class AppTaskDetailView(ZangoPlatformAppAPIView, TenantMixin):
     def get(self, request, app_uuid, task_id, *args, **kwargs):
         try:
             tenant = self.get_tenant(app_uuid=app_uuid)

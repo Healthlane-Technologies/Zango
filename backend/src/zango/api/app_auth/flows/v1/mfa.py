@@ -1,13 +1,18 @@
 import json
 
+from allauth.core.internal import ratelimit
 from allauth.headless.base.views import APIView
 from allauth.headless.mfa.views import AuthenticateView
 
+from django.conf import settings
+from django.db import connection
 from django.http import HttpResponse
 
 from zango.apps.appauth.tasks import send_otp
 from zango.core.api import get_api_response
 from zango.core.utils import get_auth_priority, mask_email, mask_phone_number
+
+from .limits import check_code_request_limit
 
 
 class GetMFACodeViewAPIV1(APIView):
@@ -50,6 +55,10 @@ class GetMFACodeViewAPIV1(APIView):
                     ],
                 }
                 return HttpResponse(json.dumps(resp), status=400)
+
+            too_many = check_code_request_limit(request, login.user, "two_factor_auth")
+            if too_many:
+                return too_many
 
             if len(request.session.get("account_authentication_methods", [])) > 0:
                 latest_auth_method = request.session["account_authentication_methods"][
@@ -186,7 +195,36 @@ class GetMFACodeViewAPIV1(APIView):
 
 
 class MFAVerifyViewAPIV1(AuthenticateView):
+    """Verifies the two-factor code, with a limit on tries per user."""
+
+    rate_limit_action = "zango_mfa_verify"
+
+    def _rate_limit_kwargs(self):
+        return {
+            "action": self.rate_limit_action,
+            "config": {self.rate_limit_action: settings.MFA_VERIFY_RATE_LIMIT},
+            "key": f"{connection.schema_name}:{self.stage.login.user.pk}",
+        }
+
+    def handle_input(self, data):
+        if self.request.method == "POST" and not ratelimit.consume(
+            self.request, **self._rate_limit_kwargs()
+        ):
+            resp = {
+                "status": 429,
+                "errors": [
+                    {
+                        "message": "Too many wrong codes. Please try again later.",
+                    }
+                ],
+            }
+            return HttpResponse(
+                json.dumps(resp), status=429, content_type="application/json"
+            )
+        return super().handle_input(data)
+
     def post(self, request, *args, **kwargs):
+        ratelimit.clear(request, **self._rate_limit_kwargs())
         resp = super().post(request, *args, **kwargs)
         return get_api_response(
             success=True,

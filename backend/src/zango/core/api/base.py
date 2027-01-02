@@ -5,7 +5,11 @@ from rest_framework.views import APIView
 
 from zango.apps.appauth.auth_backend import KnoxTokenAuthBackend
 
-from ..permissions import IsAuthenticatedAppUser, IsAuthenticatedPlatformUser
+from ..permissions import (
+    IsAuthenticatedAppUser,
+    IsAuthenticatedPlatformUser,
+    IsPlatformUserAllowedApp,
+)
 
 
 class ZangoSessionPlatformAPIView(APIView):
@@ -51,6 +55,15 @@ class ZangoGenericPlatformAPIView(APIView):
 
     authentication_classes = (SessionAuthentication, TokenAuthentication)
     permission_classes = (IsAuthenticatedPlatformUser, IsAuthenticated)
+
+
+class ZangoPlatformAppAPIView(ZangoGenericPlatformAPIView):
+    """
+    Base class for Platform APIs that act on one app. The URL must carry `app_uuid`;
+    only superadmins and platform users who were given that app are allowed.
+    """
+
+    permission_classes = (IsPlatformUserAllowedApp,)
 
 
 class ZangoGenericAppAPIView(APIView):

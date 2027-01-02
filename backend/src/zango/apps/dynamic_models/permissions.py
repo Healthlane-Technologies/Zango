@@ -3,11 +3,27 @@ from django.core import signing
 from zango.apps.shared.platformauth.models import PlatformUserModel
 
 
+# Access tokens for the package pages of one app
+PLATFORM_ACCESS_TOKEN_SALT = "zango.platform-user.app-access"
+PLATFORM_ACCESS_TOKEN_MAX_AGE = 1800
+
+
+def make_platform_access_token(user_id, tenant):
+    return signing.dumps(
+        {"user_id": user_id, "tenant_id": tenant.id}, salt=PLATFORM_ACCESS_TOKEN_SALT
+    )
+
+
 def get_platform_user(request):
     try:
-        token = request.GET.get("token", None)
-        user_id = signing.loads(token, max_age=1800)
-        return PlatformUserModel.objects.get(id=user_id)
+        payload = signing.loads(
+            request.GET.get("token", None),
+            salt=PLATFORM_ACCESS_TOKEN_SALT,
+            max_age=PLATFORM_ACCESS_TOKEN_MAX_AGE,
+        )
+        if payload["tenant_id"] != request.tenant.id:
+            return None
+        return PlatformUserModel.objects.get(id=payload["user_id"])
     except Exception:
         return None
 

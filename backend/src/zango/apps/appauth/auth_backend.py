@@ -45,7 +45,8 @@ class AppUserModelBackend(ModelBackend):
         Method for getting user data by passing user_id
         """
         try:
-            return AppUserModel.objects.get(pk=user_id)
+            # Only active users have a session
+            return AppUserModel.objects.get(pk=user_id, is_active=True)
         except AppUserModel.DoesNotExist:
             return None
 

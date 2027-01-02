@@ -22,6 +22,7 @@ from zango.core.api import (
 from zango.core.utils import get_auth_priority
 
 from .forms import PasswordSetForm
+from .limits import check_code_request_limit
 
 
 class PasswordChangeViewAPIV1(ChangePasswordView, PasswordValidationMixin):
@@ -233,10 +234,16 @@ class RequestResetPasswordViewAPIV1(RequestPasswordResetView):
         return super().handle(request, *args, **kwargs)
 
     def post(self, request, *args, **kwargs):
-        resp = super().post(request, *args, **kwargs)
-        data = json.loads(resp.content.decode("utf-8"))
         password_policy = get_auth_priority(policy="password_policy", request=request)
         password_reset_policy = password_policy.get("reset", {})
+        if password_reset_policy.get("by_code", False):
+            too_many = check_code_request_limit(
+                request, self.input.user, "reset_password"
+            )
+            if too_many:
+                return too_many
+        resp = super().post(request, *args, **kwargs)
+        data = json.loads(resp.content.decode("utf-8"))
         if password_reset_policy.get("by_code", False):
             data["message"] = (
                 "Password reset code has been sent to your email/phone number"

@@ -3,7 +3,7 @@ from django.utils.decorators import method_decorator
 
 from zango.apps.release.models import AppRelease
 from zango.apps.shared.tenancy.models import TenantModel
-from zango.core.api import ZangoGenericPlatformAPIView, get_api_response
+from zango.core.api import ZangoPlatformAppAPIView, get_api_response
 from zango.core.api.utils import ZangoAPIPagination
 from zango.core.common_utils import set_app_schema_path
 from zango.core.time_utils import process_timestamp
@@ -13,7 +13,7 @@ from .serializers import AppReleaseSerializer
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class AppReleaseView(ZangoGenericPlatformAPIView, ZangoAPIPagination):
+class AppReleaseView(ZangoPlatformAppAPIView, ZangoAPIPagination):
     pagination_class = ZangoAPIPagination
 
     def process_id(self, id):

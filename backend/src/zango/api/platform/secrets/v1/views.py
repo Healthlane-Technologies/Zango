@@ -3,7 +3,7 @@ from django.utils.decorators import method_decorator
 
 from zango.apps.secrets.models import SecretsModel
 from zango.apps.shared.tenancy.models import TenantModel
-from zango.core.api import ZangoGenericPlatformAPIView, get_api_response
+from zango.core.api import ZangoPlatformAppAPIView, get_api_response
 from zango.core.api.utils import ZangoAPIPagination
 from zango.core.common_utils import set_app_schema_path
 from zango.core.time_utils import process_timestamp
@@ -13,7 +13,7 @@ from .serializers import SecretSerializer
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class SecretsViewAPIV1(ZangoGenericPlatformAPIView, ZangoAPIPagination):
+class SecretsViewAPIV1(ZangoPlatformAppAPIView, ZangoAPIPagination):
     pagination_class = ZangoAPIPagination
 
     def process_id(self, id):

@@ -2,6 +2,7 @@ from threading import local
 
 from rest_framework import exceptions
 
+from django.contrib.auth import SESSION_KEY
 from django.contrib.auth.models import AnonymousUser
 from django.http import JsonResponse
 
@@ -30,8 +31,15 @@ class UserRoleAndAppObjectAssignmentMiddleware:
         authTokenModel = apps.get_model("appauth", "AppUserAuthToken")
         obj_store_model = apps.get_model("object_store", "ObjectStore")
         try:
-            session_role = model.objects.get(id=request.session["role_id"])
             user = getattr(request, "user", None)
+            if (
+                request.tenant.tenant_type == "app"
+                and SESSION_KEY in request.session
+                and not getattr(user, "is_authenticated", False)
+            ):
+                # The user of this session is no longer active
+                request.session.flush()
+            session_role = model.objects.get(id=request.session["role_id"])
             if (
                 user is not None
                 and getattr(user, "is_authenticated", False)
