@@ -135,7 +135,9 @@ def get_all_packages(request, tenant=None):
             try:
                 resp = requests.get(url)
                 if resp.status_code == 200:
-                    token = make_platform_access_token(request.user.id, tenant)
+                    token = make_platform_access_token(
+                        request.user.platform_user.id, tenant
+                    )
                     package["config_url"] = f"{url}?token={token}"
                 else:
                     package["config_url"] = None

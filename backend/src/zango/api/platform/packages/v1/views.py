@@ -28,7 +28,9 @@ class PackagesViewAPIV1(ZangoPlatformAppAPIView, ZangoAPIPagination):
                 return get_api_response(False, resp, status)
 
             try:
-                token = make_platform_access_token(request.user.id, tenant)
+                token = make_platform_access_token(
+                    request.user.platform_user.id, tenant
+                )
                 url = get_package_configuration_url(
                     request, tenant, request.GET.get("package_name")
                 )
