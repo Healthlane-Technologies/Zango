@@ -1,10 +1,13 @@
 import os
+import re
 
 from datetime import timedelta
 
 import environ
 
 from celery.schedules import crontab
+
+from django.core.exceptions import ImproperlyConfigured
 
 import zango
 import zango.apps.tasks.tasks  # noqa
@@ -343,8 +346,14 @@ TENANT_LIMIT_SET_CALLS = True
 
 ACCOUNT_RATE_LIMITS = {"login_failed": False}
 ACCOUNT_LOGIN_BY_CODE_MAX_ATTEMPTS = 5
-LOGIN_CODE_RATE_LIMIT = "30/m/ip"
-MFA_VERIFY_RATE_LIMIT = "5/5m/key"
+
+
+def get_rate_limit(env, name, per):
+    """Reads a limit such as 5/5m/key: tries, time (s, m, h or d) and what it is per."""
+    value = env(name)
+    if not re.fullmatch(rf"[1-9]\d*/([1-9]\d*)?[smhd]/{per}", value):
+        raise ImproperlyConfigured(f"{name} must look like 5/5m/{per}, not {value!r}")
+    return value
 
 
 def setup_settings(settings, BASE_DIR):
@@ -398,6 +407,8 @@ def setup_settings(settings, BASE_DIR):
         AZURE_OIDC_CLIENT_SECRET=(str, ""),
         AZURE_OIDC_TENANT_ID=(str, ""),
         AZURE_OIDC_ENABLE=(bool, False),
+        LOGIN_CODE_RATE_LIMIT=(str, "30/m/ip"),
+        MFA_VERIFY_RATE_LIMIT=(str, "5/5m/key"),
         FIELD_ENCRYPTION_KEY=(str, ""),
         ZANGO_TOKEN_TTL=(int, 86400),
         PASSWORD_RECOVERY_TOKEN_EXPIRY=(int, 3600 * 2),
@@ -629,6 +640,9 @@ def setup_settings(settings, BASE_DIR):
     settings.AZURE_OIDC_CLIENT_SECRET = env("AZURE_OIDC_CLIENT_SECRET")
     settings.AZURE_OIDC_TENANT_ID = env("AZURE_OIDC_TENANT_ID")
     settings.AZURE_OIDC_ENABLE = env("AZURE_OIDC_ENABLE")
+
+    settings.LOGIN_CODE_RATE_LIMIT = get_rate_limit(env, "LOGIN_CODE_RATE_LIMIT", "ip")
+    settings.MFA_VERIFY_RATE_LIMIT = get_rate_limit(env, "MFA_VERIFY_RATE_LIMIT", "key")
 
     settings.FIELD_ENCRYPTION_KEY = env("FIELD_ENCRYPTION_KEY")
 
