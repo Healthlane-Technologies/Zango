@@ -13,7 +13,6 @@ from packaging.specifiers import SpecifierSet
 from packaging.version import Version
 
 from django.conf import settings
-from django.core import signing
 from django.db import connection
 
 import zango
@@ -67,6 +66,9 @@ def dep_check(package, version, manifest, installed_packages):
 
 
 def get_all_packages(request, tenant=None):
+    # Imported here because dynamic_models needs the app registry
+    from zango.apps.dynamic_models.permissions import make_platform_access_token
+
     installed_packages = {}
     if tenant is not None:
         installed_packages = get_installed_packages(tenant.name)
@@ -133,9 +135,8 @@ def get_all_packages(request, tenant=None):
             try:
                 resp = requests.get(url)
                 if resp.status_code == 200:
-                    package["config_url"] = (
-                        f"{url}?token={signing.dumps(request.user.id)}"
-                    )
+                    token = make_platform_access_token(request.user.id, tenant)
+                    package["config_url"] = f"{url}?token={token}"
                 else:
                     package["config_url"] = None
             except Exception:

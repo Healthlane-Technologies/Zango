@@ -2,7 +2,7 @@
 
 Mounted under /api/platform/v1/apps/<app_uuid>/code-execution/.
 
-All views inherit `ZangoGenericPlatformAPIView` (session + knox auth, platform
+All views inherit `ZangoPlatformAppAPIView` (session + knox auth, platform
 user required) and use `set_app_schema_path` to bind the tenant context from
 the URL's app_uuid.
 """
@@ -34,7 +34,7 @@ from zango.apps.code_execution.tasks import codexec_executor
 from zango.apps.code_execution.validator import validate
 from zango.core.api import (
     TenantMixin,
-    ZangoGenericPlatformAPIView,
+    ZangoPlatformAppAPIView,
     get_api_response,
 )
 from zango.core.api.utils import ZangoAPIPagination
@@ -118,7 +118,7 @@ def _serve_filefield(file_field, name: str) -> HttpResponse:
 
 @method_decorator(set_app_schema_path, name="dispatch")
 class CodeSnippetListView(
-    ZangoGenericPlatformAPIView, ZangoAPIPagination, TenantMixin
+    ZangoPlatformAppAPIView, ZangoAPIPagination, TenantMixin
 ):
     pagination_class = ZangoAPIPagination
     parser_classes = (JSONParser,)
@@ -182,7 +182,7 @@ class CodeSnippetListView(
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class CodeSnippetDetailView(ZangoGenericPlatformAPIView, TenantMixin):
+class CodeSnippetDetailView(ZangoPlatformAppAPIView, TenantMixin):
     parser_classes = (JSONParser,)
 
     def _get(self, snippet_uuid):
@@ -207,7 +207,7 @@ class CodeSnippetDetailView(ZangoGenericPlatformAPIView, TenantMixin):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class CodeSnippetUpdateView(ZangoGenericPlatformAPIView, TenantMixin):
+class CodeSnippetUpdateView(ZangoPlatformAppAPIView, TenantMixin):
     """POST /snippets/{id}/update/  — partial update.
 
     Update is a POST (not PATCH) so we stick to GET + POST only on the wire.
@@ -253,7 +253,7 @@ class CodeSnippetUpdateView(ZangoGenericPlatformAPIView, TenantMixin):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class CodeSnippetArchiveView(ZangoGenericPlatformAPIView, TenantMixin):
+class CodeSnippetArchiveView(ZangoPlatformAppAPIView, TenantMixin):
     """POST /snippets/{id}/archive/  — soft delete."""
 
     parser_classes = (JSONParser,)
@@ -278,7 +278,7 @@ class CodeSnippetArchiveView(ZangoGenericPlatformAPIView, TenantMixin):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class CodeSnippetValidateView(ZangoGenericPlatformAPIView, TenantMixin):
+class CodeSnippetValidateView(ZangoPlatformAppAPIView, TenantMixin):
     parser_classes = (JSONParser,)
 
     def post(self, request, app_uuid, *args, **kwargs):
@@ -304,7 +304,7 @@ class CodeSnippetValidateView(ZangoGenericPlatformAPIView, TenantMixin):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class CodeSnippetRunView(ZangoGenericPlatformAPIView, TenantMixin):
+class CodeSnippetRunView(ZangoPlatformAppAPIView, TenantMixin):
     parser_classes = (JSONParser,)
 
     def post(self, request, app_uuid, snippet_uuid, *args, **kwargs):
@@ -439,7 +439,7 @@ class CodeSnippetRunView(ZangoGenericPlatformAPIView, TenantMixin):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class CodeSnippetVersionsView(ZangoGenericPlatformAPIView, TenantMixin):
+class CodeSnippetVersionsView(ZangoPlatformAppAPIView, TenantMixin):
     """GET /snippets/{id}/versions/
 
     Returns the distinct snippet_version values this snippet has been run at,
@@ -533,7 +533,7 @@ class CodeSnippetVersionsView(ZangoGenericPlatformAPIView, TenantMixin):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class CodeSnippetFileListView(ZangoGenericPlatformAPIView, TenantMixin):
+class CodeSnippetFileListView(ZangoPlatformAppAPIView, TenantMixin):
     parser_classes = (MultiPartParser, FormParser, JSONParser)
 
     def get(self, request, app_uuid, snippet_uuid, *args, **kwargs):
@@ -605,7 +605,7 @@ class CodeSnippetFileListView(ZangoGenericPlatformAPIView, TenantMixin):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class CodeSnippetFileDeleteView(ZangoGenericPlatformAPIView, TenantMixin):
+class CodeSnippetFileDeleteView(ZangoPlatformAppAPIView, TenantMixin):
     """POST /snippets/{id}/files/{file_uuid}/delete/  — hard delete a snippet file row."""
 
     parser_classes = (JSONParser,)
@@ -627,7 +627,7 @@ class CodeSnippetFileDeleteView(ZangoGenericPlatformAPIView, TenantMixin):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class CodeSnippetFileDownloadView(ZangoGenericPlatformAPIView, TenantMixin):
+class CodeSnippetFileDownloadView(ZangoPlatformAppAPIView, TenantMixin):
     def get(self, request, app_uuid, snippet_uuid, file_uuid, *args, **kwargs):
         try:
             _bind_tenant(self, app_uuid)
@@ -647,7 +647,7 @@ class CodeSnippetFileDownloadView(ZangoGenericPlatformAPIView, TenantMixin):
 
 @method_decorator(set_app_schema_path, name="dispatch")
 class CodeExecutionListView(
-    ZangoGenericPlatformAPIView, ZangoAPIPagination, TenantMixin
+    ZangoPlatformAppAPIView, ZangoAPIPagination, TenantMixin
 ):
     pagination_class = ZangoAPIPagination
 
@@ -674,7 +674,7 @@ class CodeExecutionListView(
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class CodeExecutionDetailView(ZangoGenericPlatformAPIView, TenantMixin):
+class CodeExecutionDetailView(ZangoPlatformAppAPIView, TenantMixin):
     def get(self, request, app_uuid, execution_uuid, *args, **kwargs):
         try:
             _bind_tenant(self, app_uuid)
@@ -701,7 +701,7 @@ class CodeExecutionDetailView(ZangoGenericPlatformAPIView, TenantMixin):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class CodeExecFileListView(ZangoGenericPlatformAPIView, TenantMixin):
+class CodeExecFileListView(ZangoPlatformAppAPIView, TenantMixin):
     def get(self, request, app_uuid, execution_uuid, *args, **kwargs):
         try:
             _bind_tenant(self, app_uuid)
@@ -721,7 +721,7 @@ class CodeExecFileListView(ZangoGenericPlatformAPIView, TenantMixin):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class CodeExecFileDownloadView(ZangoGenericPlatformAPIView, TenantMixin):
+class CodeExecFileDownloadView(ZangoPlatformAppAPIView, TenantMixin):
     def get(self, request, app_uuid, execution_uuid, file_uuid, *args, **kwargs):
         try:
             _bind_tenant(self, app_uuid)
@@ -740,7 +740,7 @@ class CodeExecFileDownloadView(ZangoGenericPlatformAPIView, TenantMixin):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class CodeExecutionExportView(ZangoGenericPlatformAPIView, TenantMixin):
+class CodeExecutionExportView(ZangoPlatformAppAPIView, TenantMixin):
     """GET /executions/export.csv?snippet_uuid=…&status=…&from=…&to=…
 
     Streams the filtered execution history as CSV. Useful for compliance
@@ -816,7 +816,7 @@ class CodeExecutionExportView(ZangoGenericPlatformAPIView, TenantMixin):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class CodeExecutionLogTailView(ZangoGenericPlatformAPIView, TenantMixin):
+class CodeExecutionLogTailView(ZangoPlatformAppAPIView, TenantMixin):
     """GET /executions/{id}/log-tail/
 
     Two modes:
@@ -917,7 +917,7 @@ class CodeExecutionLogTailView(ZangoGenericPlatformAPIView, TenantMixin):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class CodeExecutionAbortView(ZangoGenericPlatformAPIView, TenantMixin):
+class CodeExecutionAbortView(ZangoPlatformAppAPIView, TenantMixin):
     """POST /executions/{id}/abort/  — revoke the celery task and mark aborted."""
 
     parser_classes = (JSONParser,)

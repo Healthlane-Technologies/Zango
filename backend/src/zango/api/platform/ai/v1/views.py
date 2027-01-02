@@ -23,7 +23,7 @@ from zango.apps.ai.models import (
     AppLLMTool,
 )
 from zango.apps.shared.tenancy.models import TenantModel
-from zango.core.api import ZangoGenericPlatformAPIView, get_api_response
+from zango.core.api import ZangoPlatformAppAPIView, get_api_response
 from zango.core.api.utils import ZangoAPIPagination
 from zango.core.common_utils import set_app_schema_path
 from zango.core.time_utils import process_timestamp
@@ -92,7 +92,7 @@ def _classify_fetch_error(message: str) -> str:
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class AvailableProvidersViewAPIV1(ZangoGenericPlatformAPIView):
+class AvailableProvidersViewAPIV1(ZangoPlatformAppAPIView):
     """
     GET /api/v1/apps/<app_uuid>/ai/providers/available/
     Returns metadata about all registered provider classes.
@@ -108,7 +108,7 @@ class AvailableProvidersViewAPIV1(ZangoGenericPlatformAPIView):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class ProviderFetchModelsViewAPIV1(ZangoGenericPlatformAPIView):
+class ProviderFetchModelsViewAPIV1(ZangoPlatformAppAPIView):
     """
     POST /api/v1/apps/<app_uuid>/ai/providers/fetch-models/
     Calls the provider's live models API with the supplied (unsaved) config.
@@ -155,7 +155,7 @@ class ProviderFetchModelsViewAPIV1(ZangoGenericPlatformAPIView):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class ProvidersListViewAPIV1(ZangoGenericPlatformAPIView, ZangoAPIPagination):
+class ProvidersListViewAPIV1(ZangoPlatformAppAPIView, ZangoAPIPagination):
     """
     GET  /api/v1/apps/<app_uuid>/ai/providers/
     POST /api/v1/apps/<app_uuid>/ai/providers/
@@ -233,7 +233,7 @@ class ProvidersListViewAPIV1(ZangoGenericPlatformAPIView, ZangoAPIPagination):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class ProviderDetailViewAPIV1(ZangoGenericPlatformAPIView):
+class ProviderDetailViewAPIV1(ZangoPlatformAppAPIView):
     """
     GET    /api/v1/apps/<app_uuid>/ai/providers/<provider_id>/
     PUT    /api/v1/apps/<app_uuid>/ai/providers/<provider_id>/
@@ -330,7 +330,7 @@ class ProviderDetailViewAPIV1(ZangoGenericPlatformAPIView):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class ProviderValidateViewAPIV1(ZangoGenericPlatformAPIView):
+class ProviderValidateViewAPIV1(ZangoPlatformAppAPIView):
     """
     POST /api/v1/apps/<app_uuid>/ai/providers/<provider_id>/validate/
     Runs validate_config() against the provider.
@@ -369,7 +369,7 @@ class ProviderValidateViewAPIV1(ZangoGenericPlatformAPIView):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class ProviderToggleViewAPIV1(ZangoGenericPlatformAPIView):
+class ProviderToggleViewAPIV1(ZangoPlatformAppAPIView):
     """
     POST /api/v1/apps/<app_uuid>/ai/providers/<provider_id>/toggle/
     Enables or disables the provider.
@@ -423,7 +423,7 @@ class ProviderToggleViewAPIV1(ZangoGenericPlatformAPIView):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class ProviderModelToggleViewAPIV1(ZangoGenericPlatformAPIView):
+class ProviderModelToggleViewAPIV1(ZangoPlatformAppAPIView):
     """
     POST /api/v1/apps/<app_uuid>/ai/providers/<provider_id>/models/<model_id>/toggle/
     Enables or disables a single AppLLMProviderModel record.
@@ -462,7 +462,7 @@ class ProviderModelToggleViewAPIV1(ZangoGenericPlatformAPIView):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class PromptActivateViewAPIV1(ZangoGenericPlatformAPIView):
+class PromptActivateViewAPIV1(ZangoPlatformAppAPIView):
     """
     POST /api/v1/apps/<app_uuid>/ai/prompts/<prompt_id>/activate/
     Re-activates a previously deactivated prompt.
@@ -487,7 +487,7 @@ class PromptActivateViewAPIV1(ZangoGenericPlatformAPIView):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class InvocationStatsViewAPIV1(ZangoGenericPlatformAPIView):
+class InvocationStatsViewAPIV1(ZangoPlatformAppAPIView):
     """
     GET /api/v1/apps/<app_uuid>/ai/invocations/stats/
     Summary statistics for the invocation logs header.
@@ -532,7 +532,7 @@ class InvocationStatsViewAPIV1(ZangoGenericPlatformAPIView):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class InvocationListViewAPIV1(ZangoGenericPlatformAPIView, ZangoAPIPagination):
+class InvocationListViewAPIV1(ZangoPlatformAppAPIView, ZangoAPIPagination):
     """
     GET /api/v1/apps/<app_uuid>/ai/invocations/
     Paginated list of invocation logs with filters.
@@ -790,7 +790,7 @@ class InvocationListViewAPIV1(ZangoGenericPlatformAPIView, ZangoAPIPagination):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class InvocationDetailViewAPIV1(ZangoGenericPlatformAPIView):
+class InvocationDetailViewAPIV1(ZangoPlatformAppAPIView):
     """
     GET /api/v1/apps/<app_uuid>/ai/invocations/<invocation_id>/
     Full invocation detail (audit drill-down).
@@ -813,7 +813,7 @@ class InvocationDetailViewAPIV1(ZangoGenericPlatformAPIView):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class PromptsListViewAPIV1(ZangoGenericPlatformAPIView, ZangoAPIPagination):
+class PromptsListViewAPIV1(ZangoPlatformAppAPIView, ZangoAPIPagination):
     """
     GET  /api/v1/apps/<app_uuid>/ai/prompts/
     POST /api/v1/apps/<app_uuid>/ai/prompts/
@@ -900,7 +900,7 @@ class PromptsListViewAPIV1(ZangoGenericPlatformAPIView, ZangoAPIPagination):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class PromptDetailViewAPIV1(ZangoGenericPlatformAPIView):
+class PromptDetailViewAPIV1(ZangoPlatformAppAPIView):
     """
     GET    /api/v1/apps/<app_uuid>/ai/prompts/<prompt_id>/
     PUT    /api/v1/apps/<app_uuid>/ai/prompts/<prompt_id>/
@@ -996,7 +996,7 @@ class PromptDetailViewAPIV1(ZangoGenericPlatformAPIView):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class PromptVersionsListViewAPIV1(ZangoGenericPlatformAPIView):
+class PromptVersionsListViewAPIV1(ZangoPlatformAppAPIView):
     """
     GET  /api/v1/apps/<app_uuid>/ai/prompts/<prompt_id>/versions/
     POST /api/v1/apps/<app_uuid>/ai/prompts/<prompt_id>/versions/
@@ -1045,7 +1045,7 @@ class PromptVersionsListViewAPIV1(ZangoGenericPlatformAPIView):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class PromptVersionDetailViewAPIV1(ZangoGenericPlatformAPIView):
+class PromptVersionDetailViewAPIV1(ZangoPlatformAppAPIView):
     """
     GET /api/v1/apps/<app_uuid>/ai/prompts/<prompt_id>/versions/<version_id>/
     """
@@ -1064,7 +1064,7 @@ class PromptVersionDetailViewAPIV1(ZangoGenericPlatformAPIView):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class PromptVersionPromoteViewAPIV1(ZangoGenericPlatformAPIView):
+class PromptVersionPromoteViewAPIV1(ZangoPlatformAppAPIView):
     """
     POST /api/v1/apps/<app_uuid>/ai/prompts/<prompt_id>/versions/<version_id>/promote/
     Promotes a version to active. Sets old active to inactive.
@@ -1108,7 +1108,7 @@ class PromptVersionPromoteViewAPIV1(ZangoGenericPlatformAPIView):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class PromptCompareViewAPIV1(ZangoGenericPlatformAPIView):
+class PromptCompareViewAPIV1(ZangoPlatformAppAPIView):
     """
     GET /api/v1/apps/<app_uuid>/ai/prompts/<prompt_id>/compare/?v1=3&v2=4
     Returns both versions side-by-side for frontend diff rendering.
@@ -1157,7 +1157,7 @@ class PromptCompareViewAPIV1(ZangoGenericPlatformAPIView):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class AgentsListViewAPIV1(ZangoGenericPlatformAPIView, ZangoAPIPagination):
+class AgentsListViewAPIV1(ZangoPlatformAppAPIView, ZangoAPIPagination):
     """
     GET  /api/v1/apps/<app_uuid>/ai/agents/
     POST /api/v1/apps/<app_uuid>/ai/agents/
@@ -1233,7 +1233,7 @@ class AgentsListViewAPIV1(ZangoGenericPlatformAPIView, ZangoAPIPagination):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class AgentDetailViewAPIV1(ZangoGenericPlatformAPIView):
+class AgentDetailViewAPIV1(ZangoPlatformAppAPIView):
     """
     GET    /api/v1/apps/<app_uuid>/ai/agents/<agent_id>/
     PUT    /api/v1/apps/<app_uuid>/ai/agents/<agent_id>/
@@ -1303,7 +1303,7 @@ class AgentDetailViewAPIV1(ZangoGenericPlatformAPIView):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class AgentToggleViewAPIV1(ZangoGenericPlatformAPIView):
+class AgentToggleViewAPIV1(ZangoPlatformAppAPIView):
     """
     POST /api/v1/apps/<app_uuid>/ai/agents/<agent_id>/toggle/
     """
@@ -1329,7 +1329,7 @@ class AgentToggleViewAPIV1(ZangoGenericPlatformAPIView):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class AgentDuplicateViewAPIV1(ZangoGenericPlatformAPIView):
+class AgentDuplicateViewAPIV1(ZangoPlatformAppAPIView):
     """
     POST /api/v1/apps/<app_uuid>/ai/agents/<agent_id>/duplicate/
     Creates a disabled copy with "-copy" suffix.
@@ -1381,7 +1381,7 @@ class AgentDuplicateViewAPIV1(ZangoGenericPlatformAPIView):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class AgentTestViewAPIV1(ZangoGenericPlatformAPIView):
+class AgentTestViewAPIV1(ZangoPlatformAppAPIView):
     """
     POST /api/v1/apps/<app_uuid>/ai/agents/<agent_id>/test/
     Runs a minimal test invocation.
@@ -1484,7 +1484,7 @@ class AgentTestViewAPIV1(ZangoGenericPlatformAPIView):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class AgentSessionsListViewAPIV1(ZangoGenericPlatformAPIView, ZangoAPIPagination):
+class AgentSessionsListViewAPIV1(ZangoPlatformAppAPIView, ZangoAPIPagination):
     """
     GET /api/v1/apps/<app_uuid>/ai/agents/<agent_id>/sessions/
     List memory sessions for an agent.
@@ -1529,7 +1529,7 @@ class AgentSessionsListViewAPIV1(ZangoGenericPlatformAPIView, ZangoAPIPagination
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class AgentSessionDetailViewAPIV1(ZangoGenericPlatformAPIView):
+class AgentSessionDetailViewAPIV1(ZangoPlatformAppAPIView):
     """
     GET    /api/v1/apps/<app_uuid>/ai/agents/<agent_id>/sessions/<session_id_str>/
     DELETE /api/v1/apps/<app_uuid>/ai/agents/<agent_id>/sessions/<session_id_str>/
@@ -1581,7 +1581,7 @@ class AgentSessionDetailViewAPIV1(ZangoGenericPlatformAPIView):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class ToolsListViewAPIV1(ZangoGenericPlatformAPIView, ZangoAPIPagination):
+class ToolsListViewAPIV1(ZangoPlatformAppAPIView, ZangoAPIPagination):
     pagination_class = ZangoAPIPagination
 
     def get(self, request, app_uuid, *args, **kwargs):
@@ -1621,7 +1621,7 @@ class ToolsListViewAPIV1(ZangoGenericPlatformAPIView, ZangoAPIPagination):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class ToolDetailViewAPIV1(ZangoGenericPlatformAPIView):
+class ToolDetailViewAPIV1(ZangoPlatformAppAPIView):
     def get(self, request, app_uuid, tool_id, *args, **kwargs):
         try:
             tool = AppLLMTool.objects.get(id=tool_id)
@@ -1634,7 +1634,7 @@ class ToolDetailViewAPIV1(ZangoGenericPlatformAPIView):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class ToolSyncViewAPIV1(ZangoGenericPlatformAPIView):
+class ToolSyncViewAPIV1(ZangoPlatformAppAPIView):
     def post(self, request, app_uuid, *args, **kwargs):
         try:
             from zango.apps.dynamic_models.workspace.base import Workspace
@@ -1655,7 +1655,7 @@ class ToolSyncViewAPIV1(ZangoGenericPlatformAPIView):
 
 
 @method_decorator(set_app_schema_path, name="dispatch")
-class ToolSectionsViewAPIV1(ZangoGenericPlatformAPIView):
+class ToolSectionsViewAPIV1(ZangoPlatformAppAPIView):
     def get(self, request, app_uuid, *args, **kwargs):
         try:
             from django.db.models import Count

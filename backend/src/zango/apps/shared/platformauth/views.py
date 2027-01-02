@@ -1,4 +1,3 @@
-import json
 import time
 import uuid
 
@@ -11,11 +10,14 @@ from django.conf import settings
 from django.contrib.auth import login
 from django.contrib.auth.views import LoginView, LogoutView
 from django.core import signing
+from django.core.cache import cache
 from django.http import HttpResponseRedirect
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
 from django.templatetags.static import static
+from django.utils.crypto import get_random_string
 from django.utils.decorators import method_decorator
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views import View
 from django.views.decorators.csrf import csrf_exempt
 
@@ -32,6 +34,32 @@ USER_AUTH_BACKEND = (
 )
 
 
+OPENID_LOGIN_TOKEN_SALT = "zango.platformauth.openid-login"
+OPENID_LOGIN_TOKEN_MAX_AGE = 60
+OPENID_STATE_SALT = "zango.platformauth.openid-state"
+OPENID_STATE_MAX_AGE = 600
+
+
+def read_openid_state(state):
+    try:
+        return signing.loads(
+            state, salt=OPENID_STATE_SALT, max_age=OPENID_STATE_MAX_AGE
+        )
+    except (signing.BadSignature, TypeError, AttributeError):
+        return {}
+
+
+def get_safe_target_path(target_url, default="/auth/login/"):
+    """Returns target_url if it is a path on this host, else the default."""
+    if (
+        isinstance(target_url, str)
+        and target_url.startswith("/")
+        and url_has_allowed_host_and_scheme(target_url, allowed_hosts=None)
+    ):
+        return target_url
+    return default
+
+
 def get_current_domain(request):
     return "https://" + request.META["HTTP_HOST"]
 
@@ -46,6 +74,7 @@ def get_openid_config(provider):
         return {
             "client_id": settings.AZURE_OIDC_CLIENT_ID,
             "client_secret": settings.AZURE_OIDC_CLIENT_SECRET,
+            "tenant_id": getattr(settings, "AZURE_OIDC_TENANT_ID", ""),
         }
     raise ValueError("Invalid Provider")
 
@@ -131,12 +160,14 @@ class OpenIDInitiateView(View):
         redirect_url = get_current_domain(request) + "/auth/openid/router/"
 
         url = self.provider_url.get(provider)
+        if provider == "azure" and config_obj["tenant_id"]:
+            url = url.replace("/common/", f"/{config_obj['tenant_id']}/")
 
         url = url.format(
             client_id=client_id,
             redirect_url=redirect_url,
             nonce=nonce,
-            state=json.dumps(state),
+            state=signing.dumps(state, salt=OPENID_STATE_SALT),
         )
         return get_api_response(
             success=True, response_content={"redirect_url": url}, status=200
@@ -242,8 +273,10 @@ class OpenIDValidationView(View):
             str or None: The encrypted email, or None if encryption fails.
         """
         try:
-            email = signing.dumps(email)
-            return email
+            return signing.dumps(
+                {"email": email, "jti": get_random_string(32)},
+                salt=OPENID_LOGIN_TOKEN_SALT,
+            )
         except Exception:
             return None
 
@@ -269,7 +302,7 @@ class OpenIDValidationView(View):
         Handle GET requests for the OpenID login flow.
         """
 
-        state = json.loads(self.request.GET.get("state", "{}"))
+        state = read_openid_state(self.request.GET.get("state"))
         return self.handle_openid_flow(
             request, state
         )  # Call the common handler for GET requests
@@ -279,7 +312,7 @@ class OpenIDValidationView(View):
         Handle POST requests, particularly for Azure.
         """
 
-        state = json.loads(self.request.POST.get("state", "{}"))
+        state = read_openid_state(self.request.POST.get("state"))
         return self.handle_openid_flow(
             request, state
         )  # Call the common handler for POST requests
@@ -292,6 +325,7 @@ class OpenIDValidationView(View):
         and redirects the user to the appropriate URL based on the outcome.
         """
         current_domain_url = get_current_domain(self.request)
+        target_path = get_safe_target_path(state.get("target_url"))
 
         try:
             provider = state.get("provider")
@@ -302,20 +336,16 @@ class OpenIDValidationView(View):
             validation = self.get_validation(provider, id_token)
             if validation["is_valid"]:
                 encoded_data = self.encrypt_email(validation["email"])
-                url = (
-                    current_domain_url + state["target_url"] + f"?token={encoded_data}"
-                )
+                url = current_domain_url + target_path + f"?token={encoded_data}"
             else:
-                url = current_domain_url + state["target_url"]
+                url = current_domain_url + target_path
             return HttpResponseRedirect(url)
 
         except Exception as e:
             import traceback
 
             traceback.print_exc()
-            url = current_domain_url + state.get(
-                "target_url", "/auth/login/"
-            )  # Default to login page on error
+            url = current_domain_url + target_path
             return HttpResponseRedirect(url)
 
 
@@ -328,8 +358,19 @@ class AppOpenIDLogin(LoginView):
     def get_email(self):
         token = self.request.GET.get("token")
         try:
-            email = signing.loads(token)
-            return email
+            payload = signing.loads(
+                token,
+                salt=OPENID_LOGIN_TOKEN_SALT,
+                max_age=OPENID_LOGIN_TOKEN_MAX_AGE,
+            )
+            # add() is False if the token was already used
+            if not cache.add(
+                f"openid-login-token:{payload['jti']}",
+                True,
+                timeout=OPENID_LOGIN_TOKEN_MAX_AGE,
+            ):
+                return None
+            return payload["email"]
         except Exception:
             return None
 

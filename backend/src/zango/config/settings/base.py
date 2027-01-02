@@ -396,6 +396,7 @@ def setup_settings(settings, BASE_DIR):
         GOOGLE_OIDC_ENABLE=(bool, False),
         AZURE_OIDC_CLIENT_ID=(str, ""),
         AZURE_OIDC_CLIENT_SECRET=(str, ""),
+        AZURE_OIDC_TENANT_ID=(str, ""),
         AZURE_OIDC_ENABLE=(bool, False),
         FIELD_ENCRYPTION_KEY=(str, ""),
         ZANGO_TOKEN_TTL=(int, 86400),
@@ -626,6 +627,7 @@ def setup_settings(settings, BASE_DIR):
     settings.GOOGLE_OIDC_ENABLE = env("GOOGLE_OIDC_ENABLE")
     settings.AZURE_OIDC_CLIENT_ID = env("AZURE_OIDC_CLIENT_ID")
     settings.AZURE_OIDC_CLIENT_SECRET = env("AZURE_OIDC_CLIENT_SECRET")
+    settings.AZURE_OIDC_TENANT_ID = env("AZURE_OIDC_TENANT_ID")
     settings.AZURE_OIDC_ENABLE = env("AZURE_OIDC_ENABLE")
 
     settings.FIELD_ENCRYPTION_KEY = env("FIELD_ENCRYPTION_KEY")

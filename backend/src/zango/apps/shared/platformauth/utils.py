@@ -89,6 +89,9 @@ class OpenIDValidator:
                     algorithms=["RS256"],
                     audience=self.config["client_id"],
                 )
+                tenant_id = self.config.get("tenant_id")
+                if tenant_id and decoded.get("tid") != tenant_id:
+                    return False
             elif provider == "google":
                 url = GOOGLE_OAUTH_BASE_URL + "tokeninfo?id_token=%s" % (self.token)
                 decoded = requests.get(url).json()

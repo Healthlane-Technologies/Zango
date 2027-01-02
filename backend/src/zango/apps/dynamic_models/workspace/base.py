@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import inspect
 import json
+import logging
 import os
 import re
 
@@ -17,6 +18,9 @@ from zango.core.custom_pluginbase import get_plugin_source
 
 from .lifecycle import Lifecycle
 from .wtree import WorkspaceTreeNode
+
+
+logger = logging.getLogger(__name__)
 
 
 class Workspace:
@@ -753,6 +757,19 @@ class Workspace:
         for policy_id, roles in policy_roles.items():
             try:
                 policy = PolicyModel.objects.get(id=policy_id)
+                if "AnonymousUsers" in roles:
+                    views = [
+                        permission.get("name")
+                        for permission in policy.statement.get("permissions", [])
+                        if permission.get("type") == "view"
+                    ]
+                    if views:
+                        logger.warning(
+                            "Policy %s (%s) opens these views without login: %s",
+                            policy.name,
+                            policy.path,
+                            ", ".join(map(str, views)),
+                        )
                 role_ids = [
                     UserRoleModel.objects.get(name=role).id
                     for role in roles

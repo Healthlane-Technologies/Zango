@@ -303,7 +303,7 @@ class OTPService:
             }
 
 
-@shared_task
+@shared_task(ignore_result=True)
 def send_otp(
     method: str,
     otp_type: str,
@@ -361,7 +361,7 @@ def send_otp(
     return result
 
 
-@shared_task
+@shared_task(ignore_result=True)
 def send_email(
     to: str,
     subject: str,
@@ -416,7 +416,7 @@ def send_email(
         }
 
 
-@shared_task
+@shared_task(ignore_result=True)
 def send_sms(
     to: str,
     message: str,
