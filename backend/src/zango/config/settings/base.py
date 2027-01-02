@@ -1,13 +1,10 @@
 import os
-import re
 
 from datetime import timedelta
 
 import environ
 
 from celery.schedules import crontab
-
-from django.core.exceptions import ImproperlyConfigured
 
 import zango
 import zango.apps.tasks.tasks  # noqa
@@ -348,14 +345,6 @@ ACCOUNT_RATE_LIMITS = {"login_failed": False}
 ACCOUNT_LOGIN_BY_CODE_MAX_ATTEMPTS = 5
 
 
-def get_rate_limit(env, name, per):
-    """Reads a limit such as 5/5m/key: tries, time (s, m, h or d) and what it is per."""
-    value = env(name)
-    if not re.fullmatch(rf"[1-9]\d*/([1-9]\d*)?[smhd]/{per}", value):
-        raise ImproperlyConfigured(f"{name} must look like 5/5m/{per}, not {value!r}")
-    return value
-
-
 def setup_settings(settings, BASE_DIR):
     env = environ.Env(
         DEBUG=(bool, True),
@@ -641,8 +630,8 @@ def setup_settings(settings, BASE_DIR):
     settings.AZURE_OIDC_TENANT_ID = env("AZURE_OIDC_TENANT_ID")
     settings.AZURE_OIDC_ENABLE = env("AZURE_OIDC_ENABLE")
 
-    settings.LOGIN_CODE_RATE_LIMIT = get_rate_limit(env, "LOGIN_CODE_RATE_LIMIT", "ip")
-    settings.MFA_VERIFY_RATE_LIMIT = get_rate_limit(env, "MFA_VERIFY_RATE_LIMIT", "key")
+    settings.LOGIN_CODE_RATE_LIMIT = env("LOGIN_CODE_RATE_LIMIT")
+    settings.MFA_VERIFY_RATE_LIMIT = env("MFA_VERIFY_RATE_LIMIT")
 
     settings.FIELD_ENCRYPTION_KEY = env("FIELD_ENCRYPTION_KEY")
 
