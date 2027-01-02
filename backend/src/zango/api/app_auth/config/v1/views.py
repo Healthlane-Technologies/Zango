@@ -5,7 +5,7 @@ from rest_framework.views import APIView
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
 
-from zango.api.platform.tenancy.v1.serializers import AppUserModelSerializerModel
+from zango.api.app_auth.self_service import update_own_account
 from zango.apps.appauth.auth_backend import KnoxTokenAuthBackend
 from zango.core.api import get_api_response
 from zango.core.utils import get_auth_priority
@@ -30,12 +30,9 @@ class AppAuthConfigViewAPIV1(APIView):
         return get_api_response(success, response, status)
 
     def put(self, request, *args, **kwargs):
-        serializer = AppUserModelSerializerModel(
-            request.user, data=request.data, partial=True
-        )
-        if not serializer.is_valid():
-            return get_api_response(False, serializer.errors, 400)
-        serializer.save()
+        result = update_own_account(request, allowed_fields=("auth_config",))
+        if not result.pop("success"):
+            return get_api_response(False, result, 400)
         response = {"auth_config": get_auth_priority(request=request)}
         status = 200
         success = True

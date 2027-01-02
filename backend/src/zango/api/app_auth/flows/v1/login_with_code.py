@@ -1,7 +1,9 @@
 import json
 
+from allauth.core.internal import ratelimit
 from allauth.headless.account.views import ConfirmLoginCodeView, RequestLoginCodeView
 
+from django.conf import settings
 from django.db.models import Q
 from django.http import HttpResponse
 
@@ -80,6 +82,15 @@ class RequestLoginCodeViewAPIV1(RequestLoginCodeView):
 
 class ConfirmLoginCodeViewAPIV1(ConfirmLoginCodeView):
     def dispatch(self, request, *args, **kwargs):
+        action = "zango_login_code"
+        if request.method == "POST" and not ratelimit.consume(
+            request, action=action, config={action: settings.LOGIN_CODE_RATE_LIMIT}
+        ):
+            response = {
+                "status": 429,
+                "errors": [{"message": "Too many tries. Please try again later."}],
+            }
+            return HttpResponse(json.dumps(response), status=429)
         data = json.loads(request.body)
         code = data.get("code")
         if code:

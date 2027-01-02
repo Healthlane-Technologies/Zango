@@ -1,3 +1,4 @@
+from zango.api.app_auth.self_service import update_own_account
 from zango.apps.appauth.models import AppUserAuthToken
 from zango.apps.appauth.serializers import AppUserAuthTokenSerializer
 from zango.core.api import (
@@ -48,8 +49,9 @@ class ProfileViewAPIV1(ZangoGenericAppAPIView):
         return get_api_response(success, response, status)
 
     def put(self, request, *args, **kwargs):
-        profile_image = request.FILES.get("profile_pic")
-        response = request.user.update_user(request.data, profile_image=profile_image)
+        response = update_own_account(
+            request, allowed_fields=("name", "profile_pic", "auth_config")
+        )
         success = response.pop("success")
         if success:
             status = 200

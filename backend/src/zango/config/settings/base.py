@@ -342,7 +342,9 @@ AWS_STATIC_STORAGE_LOCATION = "static"  # Prefix added to all the files uploaded
 TENANT_LIMIT_SET_CALLS = True
 
 ACCOUNT_RATE_LIMITS = {"login_failed": False}
-ACCOUNT_LOGIN_BY_CODE_MAX_ATTEMPTS = float("inf")
+ACCOUNT_LOGIN_BY_CODE_MAX_ATTEMPTS = 5
+LOGIN_CODE_RATE_LIMIT = "30/m/ip"
+MFA_VERIFY_RATE_LIMIT = "5/5m/key"
 
 
 def setup_settings(settings, BASE_DIR):
